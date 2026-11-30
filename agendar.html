@@ -258,8 +258,7 @@ footer strong{color:var(--text-2)}
       <p class="sub">Los usamos solo para gestionar tu cita.</p>
       <div class="mini" id="mini-summary"></div>
       <form class="form" id="form" novalidate>
-        <div class="field"><label for="f-nombre">Nombre</label><input id="f-nombre" autocomplete="given-name" required><span class="msg">Escribe tu nombre</span></div>
-        <div class="field"><label for="f-apellido">Apellido</label><input id="f-apellido" autocomplete="family-name" required><span class="msg">Escribe tu apellido</span></div>
+        <div class="field full"><label for="f-nombre">Nombre completo</label><input id="f-nombre" autocomplete="name" maxlength="80" placeholder="Ej: María Fernanda López Pérez" required><span class="msg">Escribe tu nombre y apellido</span></div>
         <div class="field"><label for="f-tel">Teléfono / WhatsApp</label><input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="300 000 0000" required><span class="msg">Escribe un número válido (mínimo 7 dígitos)</span></div>
         <div class="field"><label for="f-email">Correo electrónico <span class="opt">(para tu confirmación)</span></label><input id="f-email" type="email" autocomplete="email" placeholder="tu@correo.com"><span class="msg">Revisa el correo</span></div>
         <div class="field"><label>Modalidad</label>
@@ -270,7 +269,7 @@ footer strong{color:var(--text-2)}
         </div>
         <div class="field"><label for="f-empresa">Empresa / Organización <span class="opt">(opcional)</span></label><input id="f-empresa" autocomplete="organization"></div>
         <div class="field full" id="addr-box">
-          <label for="f-dir">Dirección donde se atenderá la cita</label>
+          <label for="f-dir">Dirección donde se atenderá la cita <span class="opt" id="dir-opt" hidden>(opcional en virtual)</span></label>
           <div class="addr-row">
             <input id="f-dir" autocomplete="street-address" maxlength="160" placeholder="Ej: Calle 10 # 5-20, barrio La Riviera, Cúcuta">
             <button type="button" class="btn-loc" id="btn-loc">&#128205; Usar mi ubicación</button>
@@ -616,7 +615,8 @@ document.querySelectorAll('#f-modalidad button').forEach(function (b) {
   b.onclick = function () {
     modalidad = b.dataset.v;
     document.querySelectorAll('#f-modalidad button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
-    document.getElementById('addr-box').hidden = modalidad !== 'Presencial';
+    document.getElementById('dir-opt').hidden = modalidad === 'Presencial';
+    if (modalidad !== 'Presencial') mark('f-dir', false);
   };
 });
 
@@ -644,15 +644,15 @@ document.getElementById('btn-loc').onclick = function () {
 // ══ VALIDACIÓN ═══════════════════════════════════════════════
 function val(id) { return document.getElementById(id).value.trim(); }
 function mark(id, bad) { document.getElementById(id).closest('.field').classList.toggle('err', bad); return bad; }
-['f-nombre', 'f-apellido', 'f-tel', 'f-email', 'f-dir'].forEach(function (id) {
+['f-nombre', 'f-tel', 'f-email', 'f-dir'].forEach(function (id) {
   document.getElementById(id).addEventListener('input', function () { mark(id, false); });
 });
 document.getElementById('f-consent').addEventListener('change', function () { document.getElementById('consent-box').classList.remove('err'); });
 
 document.getElementById('btn-next2').onclick = function () {
   var bad = false;
-  bad = mark('f-nombre', val('f-nombre').length < 2) || bad;
-  bad = mark('f-apellido', val('f-apellido').length < 2) || bad;
+  var nom = val('f-nombre').replace(/\s+/g, ' ');
+  bad = mark('f-nombre', nom.length < 5 || nom.split(' ').filter(function (x) { return x.length > 1; }).length < 2) || bad;
   bad = mark('f-tel', val('f-tel').replace(/\D/g, '').length < 7) || bad;
   var em = val('f-email');
   bad = mark('f-email', !!em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) || bad;
@@ -666,9 +666,9 @@ document.getElementById('btn-next2').onclick = function () {
     return;
   }
   form = {
-    nombre: val('f-nombre'), apellido: val('f-apellido'), tel: val('f-tel'), email: em,
+    nombre: nom, tel: val('f-tel'), email: em,
     empresa: val('f-empresa'), motivo: val('f-motivo'), modalidad: modalidad,
-    direccion: modalidad === 'Presencial' ? dir : '', gps: modalidad === 'Presencial' ? gps : null
+    direccion: dir, gps: gps
   };
   document.getElementById('full-summary').innerHTML = summaryHtml(true);
   document.getElementById('confirm-msg').innerHTML = '';
@@ -678,7 +678,7 @@ document.getElementById('btn-next2').onclick = function () {
 function row(ic, k, v) { return '<div class="srow"><span>' + ic + '</span><span class="k">' + k + '</span><span class="v">' + esc(v) + '</span></div>'; }
 function summaryHtml(full) {
   var s = svcOf(dur);
-  var h = row('👤', 'Nombre', form.nombre + ' ' + form.apellido) +
+  var h = row('👤', 'Nombre', form.nombre) +
     row('📅', 'Fecha', ATC.fechaLarga(selDate)) +
     row('🕐', 'Hora', ATC.hora12(selHour) + ' – ' + ATC.hora12(endOf(selHour, dur))) +
     row(s.icon, 'Servicio', s.title + ' · ' + durTxt(dur)) +
@@ -741,7 +741,7 @@ document.getElementById('btn-confirm').onclick = async function () {
   setBtn(true, 'Agendando…');
   var ds = ATC.toDateStr(selDate);
   var payload = {
-    client_name:    form.nombre + ' ' + form.apellido,
+    client_name:    form.nombre,
     client_phone:   form.tel,
     client_email:   form.email || '',
     client_empresa: form.empresa || '',
@@ -771,7 +771,7 @@ document.getElementById('btn-confirm').onclick = async function () {
 
   if (r.ok === false) {
     enviando = false; setBtn(false);
-    msg('error', 'No se pudo agendar: ' + esc(r.error || 'error desconocido') + ' Intenta de nuevo.');
+    msg('error', 'No se pudo agendar la cita. Detalle del servidor: «' + esc(r.error || 'error desconocido') + '». Por favor intenta de nuevo o contacta al profesional.');
     return;
   }
   if (r.ok === null) {
