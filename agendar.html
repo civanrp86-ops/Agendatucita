@@ -120,6 +120,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .seg{display:flex;gap:8px}
 .seg button{flex:1;padding:10px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);cursor:pointer;font-weight:600;font-size:.88rem}
 .seg button[aria-pressed="true"]{border-color:var(--primary);background:rgba(var(--primary-rgb),.06);color:var(--primary)}
+.addr-row{display:flex;gap:8px}
+.addr-row input{flex:1;min-width:0}
+.btn-loc{padding:0 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-2);cursor:pointer;font-weight:600;font-size:.82rem;white-space:nowrap;color:var(--primary);transition:all .15s}
+.btn-loc:hover{border-color:var(--primary)}
+.btn-loc.ok{background:rgba(var(--accent-rgb),.12);border-color:var(--accent);color:var(--accent-dk)}
+@media(max-width:480px){.addr-row{flex-direction:column}.btn-loc{padding:10px}}
+.hint{font-size:.74rem;color:var(--muted)}
+.hint a{color:var(--primary);font-weight:600}
 .consent{grid-column:1/-1;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:.8rem;color:var(--text-2);cursor:pointer}
 .consent input{width:18px;height:18px;margin-top:1px;accent-color:var(--primary);flex-shrink:0}
 .consent.err{border-color:var(--danger);background:#FEF2F2}
@@ -261,6 +269,15 @@ footer strong{color:var(--text-2)}
           </div>
         </div>
         <div class="field"><label for="f-empresa">Empresa / Organización <span class="opt">(opcional)</span></label><input id="f-empresa" autocomplete="organization"></div>
+        <div class="field full" id="addr-box">
+          <label for="f-dir">Dirección donde se atenderá la cita</label>
+          <div class="addr-row">
+            <input id="f-dir" autocomplete="street-address" maxlength="160" placeholder="Ej: Calle 10 # 5-20, barrio La Riviera, Cúcuta">
+            <button type="button" class="btn-loc" id="btn-loc">&#128205; Usar mi ubicación</button>
+          </div>
+          <span class="hint" id="loc-status">Si estás en el lugar de la cita, toca «Usar mi ubicación» para que el profesional llegue con GPS.</span>
+          <span class="msg">Escribe la dirección (calle, número y barrio) o comparte tu ubicación</span>
+        </div>
         <div class="field full"><label for="f-motivo">Motivo de la consulta <span class="opt">(opcional)</span></label><textarea id="f-motivo" maxlength="500" placeholder="Cuéntanos brevemente qué necesitas…"></textarea></div>
         <label class="consent" id="consent-box"><input type="checkbox" id="f-consent"><span>Autorizo el tratamiento de mis datos personales para agendar y gestionar esta cita, conforme a la Ley 1581 de 2012. Puedo solicitar su consulta, corrección o eliminación al profesional.</span></label>
       </form>
@@ -599,13 +616,35 @@ document.querySelectorAll('#f-modalidad button').forEach(function (b) {
   b.onclick = function () {
     modalidad = b.dataset.v;
     document.querySelectorAll('#f-modalidad button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    document.getElementById('addr-box').hidden = modalidad !== 'Presencial';
   };
 });
+
+// ══ UBICACIÓN GPS (opcional) ═════════════════════════════════
+var gps = null;
+document.getElementById('btn-loc').onclick = function () {
+  var st = document.getElementById('loc-status'), btn = this;
+  if (!navigator.geolocation) { st.textContent = 'Tu navegador no permite compartir la ubicación. Escribe la dirección.'; return; }
+  btn.disabled = true; btn.textContent = 'Ubicando…';
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    gps = pos.coords.latitude.toFixed(6) + ',' + pos.coords.longitude.toFixed(6);
+    btn.disabled = false; btn.classList.add('ok'); btn.textContent = '✓ Ubicación lista';
+    st.innerHTML = 'Ubicación guardada (precisión ±' + Math.round(pos.coords.accuracy) + ' m). <a href="https://www.google.com/maps/search/?api=1&query=' + gps + '" target="_blank" rel="noopener">Verla en el mapa</a> · <a href="#" id="loc-clear">Quitar</a>';
+    document.getElementById('f-dir').closest('.field').classList.remove('err');
+    document.getElementById('loc-clear').onclick = function (e) {
+      e.preventDefault(); gps = null; btn.classList.remove('ok'); btn.innerHTML = '&#128205; Usar mi ubicación';
+      st.textContent = 'Si estás en el lugar de la cita, toca «Usar mi ubicación» para que el profesional llegue con GPS.';
+    };
+  }, function (err) {
+    btn.disabled = false; btn.innerHTML = '&#128205; Usar mi ubicación';
+    st.textContent = err.code === 1 ? 'No diste permiso de ubicación. Puedes escribir la dirección.' : 'No pudimos obtener tu ubicación. Escribe la dirección.';
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+};
 
 // ══ VALIDACIÓN ═══════════════════════════════════════════════
 function val(id) { return document.getElementById(id).value.trim(); }
 function mark(id, bad) { document.getElementById(id).closest('.field').classList.toggle('err', bad); return bad; }
-['f-nombre', 'f-apellido', 'f-tel', 'f-email'].forEach(function (id) {
+['f-nombre', 'f-apellido', 'f-tel', 'f-email', 'f-dir'].forEach(function (id) {
   document.getElementById(id).addEventListener('input', function () { mark(id, false); });
 });
 document.getElementById('f-consent').addEventListener('change', function () { document.getElementById('consent-box').classList.remove('err'); });
@@ -617,6 +656,8 @@ document.getElementById('btn-next2').onclick = function () {
   bad = mark('f-tel', val('f-tel').replace(/\D/g, '').length < 7) || bad;
   var em = val('f-email');
   bad = mark('f-email', !!em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) || bad;
+  var dir = val('f-dir').replace(/\s+/g, ' ');
+  if (modalidad === 'Presencial') bad = mark('f-dir', dir.length < 5 && !gps) || bad;
   var ok = document.getElementById('f-consent').checked;
   document.getElementById('consent-box').classList.toggle('err', !ok);
   if (bad || !ok) {
@@ -626,7 +667,8 @@ document.getElementById('btn-next2').onclick = function () {
   }
   form = {
     nombre: val('f-nombre'), apellido: val('f-apellido'), tel: val('f-tel'), email: em,
-    empresa: val('f-empresa'), motivo: val('f-motivo'), modalidad: modalidad
+    empresa: val('f-empresa'), motivo: val('f-motivo'), modalidad: modalidad,
+    direccion: modalidad === 'Presencial' ? dir : '', gps: modalidad === 'Presencial' ? gps : null
   };
   document.getElementById('full-summary').innerHTML = summaryHtml(true);
   document.getElementById('confirm-msg').innerHTML = '';
@@ -641,6 +683,7 @@ function summaryHtml(full) {
     row('🕐', 'Hora', ATC.hora12(selHour) + ' – ' + ATC.hora12(endOf(selHour, dur))) +
     row(s.icon, 'Servicio', s.title + ' · ' + durTxt(dur)) +
     row(form.modalidad === 'Virtual' ? '💻' : '🏢', 'Modalidad', form.modalidad);
+  if (form.direccion || form.gps) h += row('📍', 'Dirección', (form.direccion || 'Ubicación compartida') + (form.gps ? ' (GPS ✓)' : ''));
   if (full) {
     h += row('📞', 'Teléfono', form.tel);
     if (form.email) h += row('📧', 'Correo', form.email);
@@ -702,8 +745,11 @@ document.getElementById('btn-confirm').onclick = async function () {
     client_phone:   form.tel,
     client_email:   form.email || '',
     client_empresa: form.empresa || '',
-    meeting_reason: form.motivo || 'No especificado',
+    meeting_reason: motivoConDireccion(),
     meeting_type:   form.modalidad,
+    client_address: form.direccion || '',
+    client_gps:     form.gps || '',
+    maps_link:      mapsLink(),
     service_name:   svcOf(dur).title,
     start_time:     ds + 'T' + selHour + ':00',
     end_time:       ds + 'T' + endOf(selHour, dur) + ':00',
@@ -740,6 +786,18 @@ document.getElementById('btn-confirm').onclick = async function () {
   mostrarExito();
 };
 
+function mapsLink() {
+  if (form.gps) return 'https://www.google.com/maps/search/?api=1&query=' + form.gps;
+  if (form.direccion) return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(form.direccion + (cityFull && form.direccion.toLowerCase().indexOf(cfg.city.toLowerCase()) < 0 ? ', ' + cityFull : ''));
+  return '';
+}
+function motivoConDireccion() {
+  var m = form.motivo || 'No especificado';
+  if (form.direccion) m += ' | Dirección: ' + form.direccion;
+  if (form.gps) m += ' | GPS: ' + form.gps;
+  return m;
+}
+
 function enviarCorreos(p) {
   if (typeof emailjs === 'undefined') return;
   var s = svcOf(dur);
@@ -747,7 +805,8 @@ function enviarCorreos(p) {
     to_email: p.client_email, email: p.client_email,
     client_name: p.client_name, client_phone: p.client_phone, client_email: p.client_email, client_empresa: p.client_empresa,
     meeting_date: ATC.fechaLarga(selDate), meeting_start: selHour, meeting_end: endOf(selHour, dur),
-    meeting_duration: s.title + ' - ' + durTxt(dur), meeting_reason: p.meeting_reason, meeting_type: p.meeting_type,
+    meeting_duration: s.title + ' - ' + durTxt(dur), meeting_reason: p.meeting_reason + (p.maps_link ? ' | Mapa: ' + p.maps_link : ''), meeting_type: p.meeting_type,
+    client_address: p.client_address, maps_link: p.maps_link,
     owner_name: p.owner_name, owner_email: p.owner_email, meet_link: 'No aplica'
   };
   if (p.client_email) emailjs.send(EMAILJS.service, EMAILJS.tplCliente, params).catch(function (e) { console.warn('Correo cliente:', e); });
@@ -755,6 +814,7 @@ function enviarCorreos(p) {
 }
 
 // ══ ÉXITO + CALENDARIO DEL CLIENTE ═══════════════════════════
+function lugar() { return form.modalidad === 'Virtual' ? 'Virtual' : (form.direccion || (form.gps ? form.gps : cityFull)); }
 function icsDate(d) { return d.getUTCFullYear() + ATC.pad(d.getUTCMonth() + 1) + ATC.pad(d.getUTCDate()) + 'T' + ATC.pad(d.getUTCHours()) + ATC.pad(d.getUTCMinutes()) + '00Z'; }
 function mostrarExito() {
   var b = slotBounds(), s = svcOf(dur);
@@ -766,13 +826,13 @@ function mostrarExito() {
   document.getElementById('ok-summary').innerHTML = summaryHtml(false);
   document.getElementById('btn-gcal').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
     '&text=' + encodeURIComponent(title) + '&dates=' + icsDate(b.s) + '/' + icsDate(b.e) +
-    '&details=' + encodeURIComponent(details) + '&location=' + encodeURIComponent(form.modalidad === 'Virtual' ? 'Virtual' : cityFull);
+    '&details=' + encodeURIComponent(details) + '&location=' + encodeURIComponent(lugar());
   document.getElementById('btn-ics').onclick = function () {
     var e = function (t) { return t.replace(/[\\,;]/g, '\\$&').replace(/\n/g, '\\n'); };
     var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AgendaTuCita//ES', 'BEGIN:VEVENT',
       'UID:' + Date.now() + '@agendatucita', 'DTSTAMP:' + icsDate(new Date()),
       'DTSTART:' + icsDate(b.s), 'DTEND:' + icsDate(b.e), 'SUMMARY:' + e(title), 'DESCRIPTION:' + e(details),
-      'LOCATION:' + e(form.modalidad === 'Virtual' ? 'Virtual' : cityFull),
+      'LOCATION:' + e(lugar()),
       'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'END:VALARM',
       'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     var a = document.createElement('a');
@@ -787,8 +847,9 @@ function mostrarExito() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 document.getElementById('btn-again').onclick = function () {
-  selDate = null; selHour = null; form = {};
+  selDate = null; selHour = null; form = {}; gps = null;
   document.getElementById('form').reset();
+  document.getElementById('btn-loc').classList.remove('ok'); document.getElementById('btn-loc').innerHTML = '&#128205; Usar mi ubicación';
   document.getElementById('slots').innerHTML = '<div class="slots-empty"><div class="big">&#128198;</div>Elige una fecha para ver las horas libres.</div>';
   document.getElementById('slots-title').textContent = 'Horarios disponibles';
   document.getElementById('slots-sub').textContent = 'Selecciona un día en el calendario.';

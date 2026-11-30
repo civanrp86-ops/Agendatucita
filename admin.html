@@ -247,6 +247,13 @@ footer strong{color:var(--primary)}
 .tab-btn{white-space:nowrap}
 .cita-time-block,.cita-info{min-width:0}
 .cita-info .nombre{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.map-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:7px;font-size:.76rem;font-weight:700;text-decoration:none;border:1px solid var(--border);color:var(--primary);background:var(--surface)}
+.map-btn:hover{border-color:var(--primary)}
+.map-btn.go{background:var(--accent);border-color:var(--accent);color:#fff}
+.map-btn.go:hover{background:var(--accent-dk)}
+.dir-mini{font-size:.72rem;color:var(--text-muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dir-mini a{color:var(--accent-dk);font-weight:700;text-decoration:none}
 .modal-msg{margin:0 20px 12px;padding:9px 12px;border-radius:8px;font-size:.8rem;font-weight:600;background:#FEF2F2;color:var(--danger);display:none}
 @media(max-width:640px){
   header{flex-wrap:wrap;gap:8px;padding:10px 14px}
@@ -572,7 +579,12 @@ function parseCita(ev){
     if(parts.length>1)empresa=parts[parts.length-1].trim();
   }
   var modalidad=get('Modalidad')||'Presencial';
-  return{cliente:cliente,empresa:empresa,email:get('Email'),telefono:get('Tel\u00e9fono'),motivo:get('Motivo')||desc.split('\n')[0]||'',modalidad:modalidad,start:new Date(ev.start.dateTime),end:new Date(ev.end.dateTime),id:ev.id,title:ev.summary};
+  // Dirección y GPS (vienen en su propia línea o dentro del motivo: "... | Dirección: X | GPS: lat,lng")
+  var dm=desc.match(/Direcci(?:\u00f3|o)n:\s*([^|\n]+)/i), gm=desc.match(/GPS:\s*(-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?)/i);
+  var direccion=dm?dm[1].trim():'', gpsC=gm?gm[1].replace(/\s/g,''):'';
+  if(!direccion&&ev.location&&!/virtual/i.test(ev.location))direccion=ev.location.trim();
+  var motivo=(get('Motivo')||desc.split('\n')[0]||'').split(/\s*\|\s*(?:Direcci|GPS:|Mapa:)/i)[0].trim();
+  return{direccion:direccion,gps:gpsC,cliente:cliente,empresa:empresa,email:get('Email'),telefono:get('Tel\u00e9fono'),motivo:motivo,modalidad:modalidad,start:new Date(ev.start.dateTime),end:new Date(ev.end.dateTime),id:ev.id,title:ev.summary};
 }
 
 function iniciarAdmin(){
@@ -668,7 +680,9 @@ function renderCitas(){
       '<div class="cita-time-block" onclick="abrirModal(\''+ev.id+'\')"><div class="hora">'+horaStr(c.start)+'</div><div class="dur">'+durStr(c.start,c.end)+'</div></div>'+
       '<div class="cita-info" onclick="abrirModal(\''+ev.id+'\')"><div class="nombre">'+esc(c.cliente||ev.summary.replace('Cita:','').trim())+'</div>'+
       (c.empresa?'<div class="empresa" data-emp="'+esc(c.empresa)+'" onclick="event.stopPropagation();empClick(this)">&#127970; '+esc(c.empresa)+'</div>':'')+
-      '<div class="detalles">&#128197; '+spanishDate(c.start)+'</div></div>'+
+      '<div class="detalles">&#128197; '+spanishDate(c.start)+'</div>'+
+      (mapaUrls(c)?'<div class="dir-mini">&#128205; <a href="'+mapaUrls(c).ir+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">C\u00f3mo llegar</a> \u00b7 '+esc(c.direccion||'Ubicaci\u00f3n GPS')+'</div>':'')+
+      '</div>'+
       badge+'</div>';
   });
   document.getElementById('citas-list').innerHTML=html;
@@ -696,12 +710,26 @@ function renderResumen(){
 }
 
 // MODAL CITA
+function mapaUrls(c){
+  if(!c.direccion&&!c.gps)return null;
+  var q=c.gps||(c.direccion+(CFG.city&&c.direccion.toLowerCase().indexOf(CFG.city.split(',')[0].toLowerCase())<0?', '+CFG.city:''));
+  var e=encodeURIComponent(q);
+  return{ver:'https://www.google.com/maps/search/?api=1&query='+e,ir:'https://www.google.com/maps/dir/?api=1&destination='+e+'&travelmode=driving',waze:c.gps?'https://waze.com/ul?ll='+c.gps+'&navigate=yes':'https://waze.com/ul?q='+e+'&navigate=yes'};
+}
 function abrirModal(id){
   citaActual=todasLasCitas.find(function(e){return e.id===id;});
   if(!citaActual)return;
   var c=parseCita(citaActual);
   var rows=[['&#128100; Cliente',c.cliente||'—'],['&#127970; Empresa',c.empresa||'—'],['&#128231; Email',c.email||'—'],['&#128222; Tel\u00e9fono',c.telefono||'—'],['&#128197; Fecha',spanishDate(c.start)],['&#128336; Hora',horaStr(c.start)+' \u2013 '+horaStr(c.end)],['&#9201; Duraci\u00f3n',durStr(c.start,c.end)],['&#128203; Modalidad',c.modalidad||'—'],['&#128221; Motivo',c.motivo||'—']];
-  document.getElementById('modal-body').innerHTML=rows.map(function(r){return'<div class="detail-row"><div class="detail-label">'+r[0]+'</div><div class="detail-val">'+esc(r[1])+'</div></div>';}).join('');
+  var html=rows.map(function(r){return'<div class="detail-row"><div class="detail-label">'+r[0]+'</div><div class="detail-val">'+esc(r[1])+'</div></div>';}).join('');
+  var mu=mapaUrls(c);
+  if(mu){
+    html+='<div class="detail-row"><div class="detail-label">&#128205; Direcci\u00f3n</div><div class="detail-val">'+esc(c.direccion||'Ubicaci\u00f3n GPS del cliente')+(c.gps?' <span class="badge badge-v">GPS</span>':'')+
+      '<div class="map-btns"><a class="map-btn go" href="'+mu.ir+'" target="_blank" rel="noopener">&#129517; C\u00f3mo llegar</a>'+
+      '<a class="map-btn" href="'+mu.ver+'" target="_blank" rel="noopener">&#128506;&#65039; Ver en Maps</a>'+
+      '<a class="map-btn" href="'+mu.waze+'" target="_blank" rel="noopener">&#128663; Waze</a></div></div></div>';
+  }
+  document.getElementById('modal-body').innerHTML=html;
   // Resetear footer
   document.getElementById('modal-footer-normal').style.display='flex';
   document.getElementById('modal-footer-motivo').style.display='none';
