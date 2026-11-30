@@ -16,8 +16,13 @@ body{
   min-height:100vh;
   background:linear-gradient(145deg,var(--primary-dk) 0%,var(--primary) 50%,var(--primary-lt) 100%);
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  overflow:hidden;position:relative;
+  overflow-x:hidden;position:relative;padding:24px 0;
 }
+.particles{position:fixed!important}
+.info-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px}
+.info-pill{font-size:.74rem;font-weight:600;color:rgba(255,255,255,.85);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 12px}
+.btn-agenda:focus-visible{outline:3px solid rgba(255,255,255,.7);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ── Partículas de fondo ─────────────── */
 .particles{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -206,6 +211,8 @@ footer strong{color:rgba(255,255,255,.5)}
     <span id="prof-city">Colombia</span>
   </div>
 
+  <div class="info-row" id="info-row"></div>
+
   <p class="welcome" id="welcome-msg">
     Agenda tu cita de forma fácil y rápida.<br>Consulta disponibilidad en tiempo real.
   </p>
@@ -230,9 +237,9 @@ function getP(){
     profession: p.get('profession') || 'Agenda tu cita',
     city:       p.get('city')       || '',
     department: p.get('department') || '',
-    primary:    p.get('primary')    || '#1B4F72',
-    accent:     p.get('accent')     || '#1ABC9C',
-    gold:       p.get('gold')       || '#C9A84C',
+    primary:    /^#[0-9a-f]{6}$/i.test(p.get('primary')||'') ? p.get('primary') : '#1B4F72',
+    accent:     /^#[0-9a-f]{6}$/i.test(p.get('accent')||'')  ? p.get('accent')  : '#1ABC9C',
+    gold:       /^#[0-9a-f]{6}$/i.test(p.get('gold')||'')    ? p.get('gold')    : '#C9A84C',
     email:      p.get('email')      || '',
     api_key:    p.get('api_key')    || '',
     apps_script:p.get('apps_script')|| '',
@@ -271,19 +278,27 @@ var cityText = cfg.city;
 if(cfg.department && !cfg.city.includes(cfg.department)) cityText += (cfg.city ? ', ' : '') + cfg.department;
 document.getElementById('prof-city').textContent = cityText || 'Colombia';
 
-// ── Construir links ──────────────────────────────
-var loc  = window.location.href.split('?')[0];
-var base = loc.substring(0, loc.lastIndexOf('/') + 1);
+// ── Construir link a agendar: se pasan TODOS los parámetros recibidos ──
+document.getElementById('btn-agendar').href = 'agendar.html' + window.location.search;
+document.title = cfg.name + ' · Agenda tu cita';
 
-var agendarParams = new URLSearchParams({
-  name: cfg.name, profession: cfg.profession,
-  email: cfg.email, city: cfg.city, department: cfg.department,
-  am_start: cfg.am_start, am_end: cfg.am_end,
-  pm_enabled: cfg.pm_enabled, pm_start: cfg.pm_start, pm_end: cfg.pm_end,
-  days: cfg.days, duration: cfg.duration, buffer: cfg.buffer,
-  primary: cfg.primary, accent: cfg.accent, gold: cfg.gold
-});
-document.getElementById('btn-agendar').href = base + 'agendar.html?' + agendarParams.toString();
+// ── Días y servicios ──
+(function(){
+  var n=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  var d=cfg.days.split(',').map(Number).filter(function(x){return x>=0&&x<=6;});
+  var s=d.slice().sort().join(','), txt;
+  if(s==='1,2,3,4,5') txt='Lunes a viernes';
+  else if(s==='1,2,3,4,5,6') txt='Lunes a sábado';
+  else if(s==='0,1,2,3,4,5,6') txt='Todos los días';
+  else txt=[1,2,3,4,5,6,0].filter(function(x){return d.indexOf(x)>=0;}).map(function(x){return n[x];}).join(', ');
+  var row=document.getElementById('info-row');
+  function pill(t){var e=document.createElement('span');e.className='info-pill';e.textContent=t;row.appendChild(e);}
+  pill('📅 '+txt);
+  var svc={}, raw=new URLSearchParams(location.search).get('svc')||'';
+  raw.split(';').forEach(function(p){var i=p.indexOf(':');if(i>0)svc[parseFloat(p.slice(0,i))]=p.slice(i+1);});
+  var def={1:'Capacitación',2:'Asesoría',3:'Inspección'};
+  cfg.duration.split(',').forEach(function(x){var v=parseFloat(x);if(v>0)pill('⏱ '+(svc[v]||def[Math.floor(v)]||'Sesión')+' · '+(v%1?Math.floor(v)+'h '+Math.round(v%1*60)+'min':v+'h'));});
+})();
 
 // ── Partículas ───────────────────────────────────
 var container = document.getElementById('particles');

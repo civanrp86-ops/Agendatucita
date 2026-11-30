@@ -112,6 +112,30 @@
   .lock-error{color:#C0392B;font-size:.85rem;margin-top:8px;display:none}
   .lock-hint{font-size:.75rem;color:var(--text-muted);margin-top:16px}
   footer strong{color:var(--primary)}
+  .mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}
+  @media(max-width:520px){.mode-tabs{grid-template-columns:1fr}}
+  .mode-tab{padding:12px;border-radius:10px;border:2px solid var(--border);background:var(--surface);cursor:pointer;text-align:left;font-family:'DM Sans',sans-serif;transition:all .2s}
+  .mode-tab strong{display:block;font-size:.88rem;color:var(--text)}
+  .mode-tab small{font-size:.75rem;color:var(--text-muted)}
+  .mode-tab.active{border-color:var(--primary);background:rgba(27,79,114,.04);box-shadow:0 0 0 3px rgba(27,79,114,.1)}
+  .slot-editor{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 12px}
+  .slot-tag{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:20px;background:var(--primary);color:#fff;font-size:.82rem;font-weight:600}
+  .slot-tag button{background:rgba(255,255,255,.25);border:none;color:#fff;width:18px;height:18px;border-radius:50%;cursor:pointer;font-size:.7rem;line-height:1}
+  .slot-add{display:inline-flex;gap:6px;align-items:center}
+  .slot-add input{padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.85rem}
+  .slot-add button{padding:6px 12px;border:1px dashed var(--primary);border-radius:20px;background:transparent;color:var(--primary);font-weight:600;font-size:.8rem;cursor:pointer}
+  .svc-list{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+  .svc-item{display:grid;grid-template-columns:auto 1fr 90px;gap:10px;align-items:center;padding:10px 12px;border:2px solid var(--border);border-radius:10px;transition:all .2s}
+  .svc-item.active{border-color:var(--primary);background:rgba(27,79,114,.03)}
+  .svc-item input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary)}
+  .svc-item input[type=text]{padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.88rem;min-width:0}
+  .svc-item span{font-size:.82rem;color:var(--text-muted);font-weight:600;text-align:right}
+  .warn-box{background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:14px 16px;margin:12px 0;font-size:.82rem;color:#92400E;line-height:1.5}
+  .btn-wa{background:#25D366;color:#fff}
+  .btn-wa:hover{background:#1DA851}
+  :focus-visible{outline:3px solid rgba(26,188,156,.5);outline-offset:2px}
+  header{display:none}
+  body.unlocked header{display:block}
 </style>
 </head>
 <body>
@@ -198,28 +222,74 @@
         <div class="day-chip" data-day="6">S&aacute;</div>
         <div class="day-chip" data-day="0">Do</div>
       </div>
-      <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:12px 0 6px;display:block">Turno ma&ntilde;ana *</label>
-      <div class="time-row">
-        <label>Desde</label><input type="time" id="am-start" value="07:00">
-        <label>Hasta</label><input type="time" id="am-end" value="12:00">
+      <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:12px 0 6px;display:block">&iquest;C&oacute;mo quieres ofrecer tus horarios? *</label>
+      <div class="mode-tabs">
+        <button type="button" class="mode-tab active" data-mode="fixed"><strong>&#128204; Horas fijas</strong><small>T&uacute; eliges a qu&eacute; horas pueden empezar las citas</small></button>
+        <button type="button" class="mode-tab" data-mode="range"><strong>&#8596;&#65039; Rango continuo</strong><small>El sistema reparte las citas dentro de tu jornada</small></button>
       </div>
-      <div class="toggle-row" style="margin-top:16px">
-        <label class="toggle"><input type="checkbox" id="pm-toggle" checked onchange="togglePM()"><span class="toggle-slider"></span></label>
-        <span class="toggle-label">Turno tarde activo</span>
+
+      <div id="mode-fixed">
+        <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:6px 0 4px;display:block">&#9728;&#65039; Ma&ntilde;ana &mdash; horas de inicio</label>
+        <div class="slot-editor" id="ed-am"></div>
       </div>
-      <div id="pm-panel">
+
+      <div id="mode-range" style="display:none">
+        <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:6px 0 6px;display:block">Turno ma&ntilde;ana *</label>
         <div class="time-row">
-          <label>Desde</label><input type="time" id="pm-start" value="12:00">
-          <label>Hasta</label><input type="time" id="pm-end" value="18:00">
+          <label>Desde</label><input type="time" id="am-start" value="07:00">
+          <label>Hasta</label><input type="time" id="am-end" value="12:00">
         </div>
       </div>
-      <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:16px 0 4px;display:block">Tipo de servicio * <span style="font-weight:400;color:var(--text-muted)">(puedes elegir varios)</span></label>
-      <div class="dur-chips">
-        <div class="dur-chip active" data-dur="1">&#128218; Capacitaci&oacute;n &middot; 1 hora</div>
-        <div class="dur-chip" data-dur="2">&#128188; Asesor&iacute;a &middot; 2 horas</div>
+
+      <div class="toggle-row" style="margin-top:12px">
+        <label class="toggle"><input type="checkbox" id="pm-toggle" checked onchange="togglePM()"><span class="toggle-slider"></span></label>
+        <span class="toggle-label">Atiendo en la tarde</span>
       </div>
-      <div style="background:#EBF5FB;border:1px solid #AED6F1;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:.8rem;color:#1B4F72">
-        &#8505;&#65039; El tiempo entre citas es de <strong>1 hora fija</strong> para desplazamientos y preparaci&oacute;n.
+      <div id="pm-panel">
+        <div class="fixed-only">
+          <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:6px 0 4px;display:block">&#127751; Tarde &mdash; horas de inicio</label>
+          <div class="slot-editor" id="ed-pm"></div>
+        </div>
+        <div class="range-only" style="display:none">
+          <div class="time-row">
+            <label>Desde</label><input type="time" id="pm-start" value="14:00">
+            <label>Hasta</label><input type="time" id="pm-end" value="18:00">
+          </div>
+        </div>
+      </div>
+
+      <div class="range-only" style="display:none">
+        <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:14px 0 4px;display:block">Descanso entre citas</label>
+        <div class="buffer-opts" id="buffer-opts" style="flex-wrap:wrap">
+          <button type="button" class="buf-btn" data-buf="0">Sin descanso</button>
+          <button type="button" class="buf-btn" data-buf="15">15 min</button>
+          <button type="button" class="buf-btn" data-buf="30">30 min</button>
+          <button type="button" class="buf-btn active" data-buf="60">1 hora</button>
+        </div>
+      </div>
+
+      <label style="font-size:.82rem;font-weight:600;color:var(--primary);margin:18px 0 4px;display:block">Servicios que ofreces * <span style="font-weight:400;color:var(--text-muted)">(marca y cambia el nombre si quieres)</span></label>
+      <div class="svc-list" id="svc-list"></div>
+
+      <div class="form-grid" style="margin-top:14px">
+        <div class="form-group">
+          <label>Anticipaci&oacute;n m&iacute;nima para agendar</label>
+          <select id="lead">
+            <option value="60">1 hora antes</option>
+            <option value="180">3 horas antes</option>
+            <option value="720">12 horas antes</option>
+            <option value="1440">1 d&iacute;a antes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Agenda abierta hasta</label>
+          <select id="max-days">
+            <option value="30">1 mes adelante</option>
+            <option value="60">2 meses adelante</option>
+            <option value="90" selected>3 meses adelante</option>
+            <option value="180">6 meses adelante</option>
+          </select>
+        </div>
       </div>
       <div id="err2"></div>
       <div class="btn-row">
@@ -277,6 +347,10 @@
           <div class="instruction-text">Haz clic en <strong>"Enviar"</strong> para confirmar.</div>
         </div>
       </div>
+      <div class="warn-box">
+        <strong>&#128065;&#65039; Importante:</strong> para que tus clientes vean tu disponibilidad, en esa misma pantalla, en <strong>&laquo;Permisos de acceso a eventos&raquo;</strong>, marca <strong>&laquo;Poner a disposici&oacute;n del p&uacute;blico&raquo;</strong>.
+        El panel de administraci&oacute;n necesita la opci&oacute;n <em>&laquo;Ver todos los detalles del evento&raquo;</em>; ten en cuenta que as&iacute; los datos de las citas quedan visibles para quien conozca tu correo.
+      </div>
       <label class="confirm-check" for="chk-calendar">
         <input type="checkbox" id="chk-calendar">
         <span>&#10003; Ya compart&iacute; mi calendario con <strong>agendatucita12@gmail.com</strong> y le di permisos para realizar cambios en los eventos.</span>
@@ -320,6 +394,7 @@
 
       <div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap">
         <button class="btn btn-success" style="flex:1" onclick="previewLink()">&#128065;&#65039; Ver p&aacute;gina clientes</button>
+        <button class="btn btn-wa" onclick="shareWA()">&#128172; Compartir por WhatsApp</button>
         <button class="btn btn-ghost" onclick="goStep(1)">&#8635; Nueva configuraci&oacute;n</button>
       </div>
 
@@ -352,36 +427,23 @@
 var ACTIVATION_CODE = 'Claudia1';
 var USED_KEY = 'ata_used_' + ACTIVATION_CODE;
 
-// Verificar si ya fue activado al cargar
-window.addEventListener('load', function(){
-  if(localStorage.getItem(USED_KEY) === 'true'){
-    document.getElementById('lock-code').disabled = true;
-    document.querySelector('.lock-btn').disabled = true;
-    document.getElementById('lock-error').textContent = '⚠️ Este código ya fue activado. Si necesitas ayuda contacta a AgendaTuCita.';
-    document.getElementById('lock-error').style.display = 'block';
-    document.getElementById('lock-error').style.color = '#E67E22';
-  }
-});
+// Si ya se activó en este navegador, entrar directo (antes quedaba bloqueado al recargar la página)
+function unlock(){
+  document.getElementById('lock-screen').style.display    = 'none';
+  document.getElementById('main-container').style.display = 'block';
+  document.body.classList.add('unlocked');
+}
+if(localStorage.getItem(USED_KEY) === 'true') unlock();
 
 function checkCode() {
   var input = document.getElementById('lock-code').value.trim();
   var err   = document.getElementById('lock-error');
-
-  // Verificar si ya fue usado
-  if(localStorage.getItem(USED_KEY) === 'true'){
-    err.textContent = '⚠️ Este código ya fue activado.';
-    err.style.display = 'block';
-    return;
-  }
-
   if (input === ACTIVATION_CODE) {
-    // Marcar como usado
     localStorage.setItem(USED_KEY, 'true');
-    document.getElementById('lock-screen').style.display    = 'none';
-    document.getElementById('main-container').style.display = 'block';
     err.style.display = 'none';
+    unlock();
   } else {
-    err.textContent = '❌ Código incorrecto. Verifica el código que recibiste.';
+    err.textContent = '\u274C C\u00f3digo incorrecto. Verifica el c\u00f3digo que recibiste.';
     err.style.display = 'block';
     document.getElementById('lock-code').value = '';
     document.getElementById('lock-code').focus();
@@ -419,7 +481,74 @@ PALETAS.forEach(function(p,i){
 });
 
 document.querySelectorAll('.day-chip').forEach(function(c){c.onclick=function(){c.classList.toggle('active');};});
-document.querySelectorAll('.dur-chip').forEach(function(c){c.onclick=function(){c.classList.toggle('active');};});
+
+// ── Modo de horario ──
+var slotMode = 'fixed';
+document.querySelectorAll('.mode-tab').forEach(function(b){
+  b.onclick = function(){
+    slotMode = b.dataset.mode;
+    document.querySelectorAll('.mode-tab').forEach(function(x){ x.classList.toggle('active', x===b); });
+    document.getElementById('mode-fixed').style.display = slotMode==='fixed' ? 'block' : 'none';
+    document.getElementById('mode-range').style.display = slotMode==='range' ? 'block' : 'none';
+    document.querySelectorAll('.fixed-only').forEach(function(e){ e.style.display = slotMode==='fixed' ? '' : 'none'; });
+    document.querySelectorAll('.range-only').forEach(function(e){ e.style.display = slotMode==='range' ? '' : 'none'; });
+  };
+});
+var bufferMin = 60;
+document.querySelectorAll('.buf-btn').forEach(function(b){
+  b.onclick = function(){
+    bufferMin = parseInt(b.dataset.buf,10);
+    document.querySelectorAll('.buf-btn').forEach(function(x){ x.classList.toggle('active', x===b); });
+  };
+});
+
+// ── Editor de horas fijas ──
+var fixedSlots = { am: ['07:00','08:30','10:30'], pm: ['15:30','16:30'] };
+function fmt12(h){ var p=h.split(':'),n=parseInt(p[0],10),s=n>=12?'p. m.':'a. m.'; n=n%12||12; return n+':'+p[1]+' '+s; }
+function renderEditor(key){
+  var box = document.getElementById('ed-'+key);
+  box.innerHTML = '';
+  fixedSlots[key].sort().forEach(function(h, i){
+    var t = document.createElement('span'); t.className = 'slot-tag'; t.textContent = fmt12(h) + ' ';
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = '\u2715'; x.setAttribute('aria-label','Quitar '+h);
+    x.onclick = function(){ fixedSlots[key].splice(fixedSlots[key].indexOf(h),1); renderEditor(key); };
+    t.appendChild(x); box.appendChild(t);
+  });
+  var add = document.createElement('span'); add.className = 'slot-add';
+  var inp = document.createElement('input'); inp.type = 'time'; inp.value = key==='am' ? '09:00' : '14:00';
+  var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = '+ Agregar hora';
+  btn.onclick = function(){
+    var v = inp.value; if(!v) return;
+    var hr = parseInt(v.split(':')[0],10);
+    if(key==='am' && hr>=13){ alertStep2('Las horas de la ma\u00f1ana deben ser antes de la 1:00 p. m.'); return; }
+    if(key==='pm' && hr<12){ alertStep2('Las horas de la tarde deben ser desde las 12:00 m.'); return; }
+    if(fixedSlots[key].indexOf(v)<0) fixedSlots[key].push(v);
+    renderEditor(key);
+  };
+  add.appendChild(inp); add.appendChild(btn); box.appendChild(add);
+}
+function alertStep2(t){ var e=document.getElementById('err2'); e.innerHTML='<div class="alert alert-error">&#9888;&#65039; '+t+'</div>'; }
+renderEditor('am'); renderEditor('pm');
+
+// ── Servicios ──
+var SERVICIOS = [
+  {dur:1,   nombre:'Capacitaci\u00f3n', on:true},
+  {dur:1.5, nombre:'Sesi\u00f3n',       on:false},
+  {dur:2,   nombre:'Asesor\u00eda',     on:false},
+  {dur:3,   nombre:'Inspecci\u00f3n',   on:false}
+];
+(function(){
+  var list = document.getElementById('svc-list');
+  SERVICIOS.forEach(function(sv, i){
+    var row = document.createElement('label'); row.className = 'svc-item' + (sv.on?' active':'');
+    var cb = document.createElement('input'); cb.type='checkbox'; cb.checked = sv.on;
+    var tx = document.createElement('input'); tx.type='text'; tx.value = sv.nombre; tx.maxLength = 40;
+    var du = document.createElement('span'); du.textContent = sv.dur%1 ? Math.floor(sv.dur)+'h 30min' : sv.dur+(sv.dur===1?' hora':' horas');
+    cb.onchange = function(){ sv.on = cb.checked; row.classList.toggle('active', cb.checked); };
+    tx.oninput = function(){ sv.nombre = tx.value; };
+    row.appendChild(cb); row.appendChild(tx); row.appendChild(du); list.appendChild(row);
+  });
+})();
 
 function togglePM(){
   document.getElementById('pm-panel').style.display = document.getElementById('pm-toggle').checked?'block':'none';
@@ -458,7 +587,21 @@ function validateStep(n){
   }
   if(n===2){
     if(!document.querySelectorAll('.day-chip.active').length){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; Selecciona al menos un d&iacute;a.</div>';return false;}
-    if(!document.querySelectorAll('.dur-chip.active').length){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; Selecciona al menos una duraci&oacute;n.</div>';return false;}
+    if(!SERVICIOS.some(function(x){return x.on;})){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; Selecciona al menos un servicio.</div>';return false;}
+    if(SERVICIOS.some(function(x){return x.on && !x.nombre.trim();})){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; Escribe el nombre de cada servicio marcado.</div>';return false;}
+    var pmOn=document.getElementById('pm-toggle').checked;
+    if(slotMode==='fixed'){
+      if(!fixedSlots.am.length && !(pmOn && fixedSlots.pm.length)){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; Agrega al menos una hora de inicio.</div>';return false;}
+    }else{
+      var as=document.getElementById('am-start').value, ae=document.getElementById('am-end').value;
+      var ps=document.getElementById('pm-start').value, pe=document.getElementById('pm-end').value;
+      if(!as||!ae||as>=ae){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; En la ma&ntilde;ana, la hora final debe ser mayor que la inicial.</div>';return false;}
+      if(pmOn&&(!ps||!pe||ps>=pe)){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; En la tarde, la hora final debe ser mayor que la inicial.</div>';return false;}
+      if(pmOn&&ps<ae){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; El turno de la tarde no puede empezar antes de que termine el de la ma&ntilde;ana.</div>';return false;}
+      var minDur=Math.min.apply(null,SERVICIOS.filter(function(x){return x.on;}).map(function(x){return x.dur;}))*60;
+      var mins=function(t){var p=t.split(':');return +p[0]*60+ +p[1];};
+      if(mins(ae)-mins(as)<minDur && !(pmOn && mins(pe)-mins(ps)>=minDur)){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; Tu jornada es m&aacute;s corta que el servicio m&aacute;s corto.</div>';return false;}
+    }
   }
   if(n===4){
     if(!document.getElementById('chk-calendar').checked){err.innerHTML='<div class="alert alert-error">&#9888;&#65039; Confirma que compartiste tu calendario.</div>';return false;}
@@ -472,14 +615,11 @@ function generateLinks(){
   var ciudad  = document.getElementById('p1-ciudad').value.trim();
   var depto   = document.getElementById('p1-departamento').value.trim();
   var email   = document.getElementById('p1-email').value.trim();
-  var amStart = document.getElementById('am-start').value;
-  var amEnd   = document.getElementById('am-end').value;
   var pmOn    = document.getElementById('pm-toggle').checked;
-  var pmStart = document.getElementById('pm-start').value;
-  var pmEnd   = document.getElementById('pm-end').value;
   var days=[]; document.querySelectorAll('.day-chip.active').forEach(function(c){days.push(c.dataset.day);});
-  var durs=[]; document.querySelectorAll('.dur-chip.active').forEach(function(c){durs.push(c.dataset.dur);});
-  var buf=60; // Buffer fijo: 1 hora entre citas
+  var activos = SERVICIOS.filter(function(x){return x.on;});
+  var durs = activos.map(function(x){return x.dur;});
+  var svc  = activos.map(function(x){return x.dur+':'+x.nombre.trim().replace(/[;:]/g,' ');}).join(';');
   var pal = PALETAS[selectedPaleta];
 
   // Ciudad completa = Ciudad, Departamento
@@ -489,21 +629,32 @@ function generateLinks(){
   var loc  = window.location.href.split('?')[0];
   var base = loc.substring(0, loc.lastIndexOf('/') + 1);
 
-  // NOTA: api_key y apps_script ya NO van en los links.
-  // Viven como defaults dentro de agendar.html, admin.html e inicio.html.
+  // NOTA: api_key y apps_script NO van en los links; viven en js/comun.js.
   // Así, actualizar los archivos en GitHub actualiza a todos los clientes.
 
   // ── LINK PÁGINA DE INICIO (inicio.html) ──────────
-  var paramsInicio = new URLSearchParams({
-    name:nombre, profession:prof,
-    email:email,
+  var q = {
+    name:nombre, profession:prof, email:email,
     city:ciudad, department:depto,
-    am_start:amStart, am_end:amEnd,
-    pm_enabled:pmOn?'1':'0', pm_start:pmStart, pm_end:pmEnd,
-    days:days.join(','), duration:durs.join(','), buffer:buf,
+    days:days.join(','), duration:durs.join(','), svc:svc,
+    pm_enabled:pmOn?'1':'0',
+    lead:document.getElementById('lead').value,
+    max_days:document.getElementById('max-days').value,
     primary:pal.primary, accent:pal.accent, gold:pal.gold
-  });
-  document.getElementById('inicio-link').value = base + 'inicio.html?' + paramsInicio.toString();
+  };
+  if(slotMode==='fixed'){
+    q.slots_mode = 'fixed';
+    q.am_slots = fixedSlots.am.slice().sort().join(',');
+    q.pm_slots = fixedSlots.pm.slice().sort().join(',');
+  }else{
+    q.slots_mode = 'range';
+    q.am_start = document.getElementById('am-start').value;
+    q.am_end   = document.getElementById('am-end').value;
+    q.pm_start = document.getElementById('pm-start').value;
+    q.pm_end   = document.getElementById('pm-end').value;
+    q.buffer   = bufferMin;
+  }
+  document.getElementById('inicio-link').value = base + 'inicio.html?' + new URLSearchParams(q).toString();
 
   // ── LINK ADMIN (admin.html) — mismos colores ──────────
   var paramsAdmin = new URLSearchParams({
@@ -530,6 +681,11 @@ function copyAgendaEmail(btn){
     btn.textContent='\u2713 Copiado';
     setTimeout(function(){btn.innerHTML='&#128203; Copiar';},2000);
   });
+}
+
+function shareWA(){
+  var txt = 'Agenda tu cita conmigo aqu\u00ed: ' + document.getElementById('inicio-link').value;
+  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
 
 function previewLink(){

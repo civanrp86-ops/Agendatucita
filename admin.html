@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AgendaTuCita &middot; Panel Admin</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+<script src="js/comun.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
 <style>
 :root{--primary:#1B4F72;--primary-lt:#2E86C1;--primary-dk:#154360;--accent:#1ABC9C;--accent-dk:#148F77;--gold:#C9A84C;--danger:#DC2626;--warn:#F59E0B;--purple:#7C3AED;--bg:#F0F4F8;--surface:#fff;--surface-2:#F8FAFC;--border:#D5DCE8;--text:#1C2833;--text-muted:#7F8C8D;--radius:12px;--shadow:0 4px 24px rgba(27,79,114,.10)}
@@ -243,6 +243,22 @@ input[type=date]{padding:5px 9px;border:1px solid var(--border);border-radius:7p
 .seg-detail-btn:hover{background:var(--primary);color:#fff;border-color:var(--primary)}
 footer{text-align:center;padding:14px;font-size:.72rem;color:var(--text-muted);border-top:1px solid var(--border);margin-top:14px}
 footer strong{color:var(--primary)}
+.tabs-bar{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.tab-btn{white-space:nowrap}
+.cita-time-block,.cita-info{min-width:0}
+.cita-info .nombre{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal-msg{margin:0 20px 12px;padding:9px 12px;border-radius:8px;font-size:.8rem;font-weight:600;background:#FEF2F2;color:var(--danger);display:none}
+@media(max-width:640px){
+  header{flex-wrap:wrap;gap:8px;padding:10px 14px}
+  .hdr-div,.hdr-chip{display:none}
+  .seg-row,.seg-head{grid-template-columns:1.6fr 54px 90px;font-size:.8rem}
+  .seg-row>div:nth-child(3),.seg-row>div:nth-child(6),.seg-head>div:nth-child(3),.seg-head>div:nth-child(6),
+  .seg-row>div:nth-child(4),.seg-head>div:nth-child(4){display:none}
+  .gcal-cell{min-height:64px}
+  .gcal-event{font-size:.55rem}
+  .kpi-row{grid-template-columns:1fr 1fr 1fr;gap:6px}
+}
+:focus-visible{outline:3px solid rgba(26,188,156,.5);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -415,6 +431,7 @@ footer strong{color:var(--primary)}
       <button class="btn btn-cancel" id="btn-cancelar-cita" onclick="mostrarMotivo()">&#10060; Cancelar cita</button>
       <button class="btn btn-ghost" onclick="cerrarModal('modal-cita')">Cerrar</button>
     </div>
+    <div class="modal-msg" id="modal-msg"></div>
     <div id="modal-footer-motivo" style="display:none;padding:14px 20px;border-top:1px solid var(--border)">
       <div style="font-size:.83rem;font-weight:700;color:var(--danger);margin-bottom:8px">&#10060; Motivo de cancelaci&oacute;n</div>
       <textarea id="inp-motivo-cancel" placeholder="Explica el motivo de la cancelaci&oacute;n&#8230;" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.85rem;resize:none;min-height:72px;line-height:1.5"></textarea>
@@ -459,7 +476,7 @@ footer strong{color:var(--primary)}
 const ACCESS_CODE = "Claudia1";
 // ════════════════════════════════════════════════════════
 
-function getParams(){var p=new URLSearchParams(window.location.search);return{email:p.get('email')||'',name:p.get('name')||'Profesional',api_key:p.get('api_key')||'AIzaSyDVynTeTFMHDi1VB-7DouJSLAsRAZ9S7JA',apps_script:p.get('apps_script')||'https://script.google.com/macros/s/AKfycbxpQuKx1AEXob52aMiWQF9dZ_PVkJCd-fhs1hUUU4TTtY0C1YZAUu6laqlQ0PqEQcV8/exec',city:p.get('city')||'Colombia',primary:p.get('primary')||'#1B4F72',accent:p.get('accent')||'#1ABC9C',gold:p.get('gold')||'#C9A84C'};}
+function getParams(){var p=new URLSearchParams(window.location.search);return{email:p.get('email')||'',name:p.get('name')||'Profesional',api_key:p.get('api_key')||ATC.DEFAULTS.api_key,apps_script:p.get('apps_script')||ATC.DEFAULTS.apps_script,city:p.get('city')||'Colombia',primary:ATC.colorValido(p.get('primary'),'#1B4F72'),accent:ATC.colorValido(p.get('accent'),'#1ABC9C'),gold:ATC.colorValido(p.get('gold'),'#C9A84C')};}
 var CFG=getParams();
 
 document.documentElement.style.setProperty('--primary',CFG.primary);
@@ -527,26 +544,12 @@ var DIAS_ES=['domingo','lunes','martes','mi\u00e9rcoles','jueves','viernes','s\u
 var MESES_ES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 var todasLasCitas=[],filtroActual='hoy',calFecha=new Date(),chartTend=null,citaActual=null,empresaActual=null;
 
-// ── FESTIVOS COLOMBIA 2026-2027 ───────────────────────
-var FESTIVOS_CO={
-  '2026-01-01':'A\u00f1o Nuevo','2026-01-12':'Reyes Magos','2026-03-23':'San Jos\u00e9',
-  '2026-04-02':'Jueves Santo','2026-04-03':'Viernes Santo','2026-05-01':'D\u00eda del Trabajo',
-  '2026-05-18':'Ascensi\u00f3n del Se\u00f1or','2026-06-08':'Corpus Christi',
-  '2026-06-15':'Sagrado Coraz\u00f3n','2026-06-29':'San Pedro y San Pablo',
-  '2026-07-20':'Independencia de Colombia','2026-08-07':'Batalla de Boyac\u00e1',
-  '2026-08-17':'Asunci\u00f3n de la Virgen','2026-10-12':'D\u00eda de la Raza',
-  '2026-11-02':'Todos los Santos','2026-11-16':'Independencia de Cartagena',
-  '2026-12-08':'Inmaculada Concepci\u00f3n','2026-12-25':'Navidad',
-  '2027-01-01':'A\u00f1o Nuevo','2027-01-11':'Reyes Magos','2027-03-22':'San Jos\u00e9',
-  '2027-03-25':'Jueves Santo','2027-03-26':'Viernes Santo','2027-05-01':'D\u00eda del Trabajo',
-  '2027-05-10':'Ascensi\u00f3n del Se\u00f1or','2027-05-31':'Corpus Christi',
-  '2027-06-07':'Sagrado Coraz\u00f3n','2027-06-28':'San Pedro y San Pablo',
-  '2027-07-20':'Independencia de Colombia','2027-08-07':'Batalla de Boyac\u00e1',
-  '2027-08-16':'Asunci\u00f3n de la Virgen','2027-10-18':'D\u00eda de la Raza',
-  '2027-11-01':'Todos los Santos','2027-11-15':'Independencia de Cartagena',
-  '2027-12-08':'Inmaculada Concepci\u00f3n','2027-12-25':'Navidad'
-};
-function esFestivoCO(dateStr){ return FESTIVOS_CO[dateStr] || null; }
+// ── FESTIVOS COLOMBIA (cálculo automático para cualquier año, ver js/comun.js)
+function esFestivoCO(dateStr){ return ATC.esFestivo(dateStr); }
+var esc = ATC.esc;
+function esBloqueo(ev){var t=(ev.summary||'');return t.startsWith('BLOQUEADO')||t==='RESERVADO'||t.startsWith('DIA FESTIVO');}
+// Solo citas reales (sin bloqueos de agenda) para listas y estadísticas
+function soloCitas(){return todasLasCitas.filter(function(ev){return !esBloqueo(ev);});}
 
 function toDateStr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):'';}
@@ -606,7 +609,7 @@ async function cargarCitas(){
     });
     calcularStats();renderCitas();renderProximas();renderResumen();renderCalendario();renderEstadisticas();
   }catch(err){
-    document.getElementById('citas-list').innerHTML='<div class="empty-state"><div class="empty-icon">&#9888;&#65039;</div><p><strong>'+err.message+'</strong></p><p style="margin-top:7px;font-size:.8rem">Verifica que el calendario est\u00e9 configurado como p\u00fablico.</p><button onclick="cargarCitas()" style="margin-top:12px;padding:8px 16px;background:var(--primary);color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:600;font-family:\'DM Sans\',sans-serif">&#8635; Reintentar</button></div>';
+    document.getElementById('citas-list').innerHTML='<div class="empty-state"><div class="empty-icon">&#9888;&#65039;</div><p><strong>'+esc(err.message)+'</strong></p><p style="margin-top:7px;font-size:.8rem">Verifica que el calendario est\u00e9 configurado como p\u00fablico.</p><button onclick="cargarCitas()" style="margin-top:12px;padding:8px 16px;background:var(--primary);color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:600;font-family:\'DM Sans\',sans-serif">&#8635; Reintentar</button></div>';
   }
 }
 
@@ -617,14 +620,14 @@ function calcularStats(){
   var fS=new Date(hoy);fS.setDate(hoy.getDate()+6);fS.setHours(23,59,59);
   var iM=new Date(hoy.getFullYear(),hoy.getMonth(),1);
   var fM=new Date(hoy.getFullYear(),hoy.getMonth()+1,0,23,59);
-  var s1=0,s2=0,s3=0,pres=0;var empSet=new Set();
-  todasLasCitas.forEach(function(ev){
+  var s1=0,s2=0,s3=0,pres=0;var empSet=new Set();var citas=soloCitas();
+  citas.forEach(function(ev){
     var s=new Date(ev.start.dateTime);var c=parseCita(ev);
     if(s>=hoy&&s<=fH)s1++;if(s>=hoy&&s<=fS)s2++;if(s>=iM&&s<=fM)s3++;
     if((c.modalidad||'').toLowerCase().includes('presencial'))pres++;
     if(c.empresa)empSet.add(c.empresa);
   });
-  var tot=todasLasCitas.length;var pp=tot?Math.round(pres/tot*100):0;
+  var tot=citas.length;var pp=tot?Math.round(pres/tot*100):0;
   document.getElementById('s-hoy').textContent=s1;
   document.getElementById('s-hoy-sub').textContent=s1>0?s1+' pendiente(s)':'Sin citas hoy';
   document.getElementById('s-sem').textContent=s2;
@@ -643,7 +646,7 @@ function getCitasFiltradas(){
   var fS=new Date(hoy);fS.setDate(hoy.getDate()+6);fS.setHours(23,59,59);
   var iM=new Date(hoy.getFullYear(),hoy.getMonth(),1);
   var fM=new Date(hoy.getFullYear(),hoy.getMonth()+1,0,23,59);
-  return todasLasCitas.filter(function(ev){
+  return soloCitas().filter(function(ev){
     var s=new Date(ev.start.dateTime);
     if(filtroActual==='hoy')return s>=hoy&&s<=fH;
     if(filtroActual==='semana')return s>=hoy&&s<=fS;
@@ -663,8 +666,8 @@ function renderCitas(){
     var badge=c.modalidad==='Virtual'?'<span class="badge badge-v">&#128187; Virtual</span>':'<span class="badge badge-p">&#127973; Presencial</span>';
     html+='<div class="cita-item">'+
       '<div class="cita-time-block" onclick="abrirModal(\''+ev.id+'\')"><div class="hora">'+horaStr(c.start)+'</div><div class="dur">'+durStr(c.start,c.end)+'</div></div>'+
-      '<div class="cita-info" onclick="abrirModal(\''+ev.id+'\')"><div class="nombre">'+(c.cliente||ev.summary.replace('Cita:','').trim())+'</div>'+
-      (c.empresa?'<div class="empresa" data-emp="'+c.empresa.replace(/"/g,'&quot;')+'" onclick="event.stopPropagation();empClick(this)">&#127970; '+c.empresa+'</div>':'')+
+      '<div class="cita-info" onclick="abrirModal(\''+ev.id+'\')"><div class="nombre">'+esc(c.cliente||ev.summary.replace('Cita:','').trim())+'</div>'+
+      (c.empresa?'<div class="empresa" data-emp="'+esc(c.empresa)+'" onclick="event.stopPropagation();empClick(this)">&#127970; '+esc(c.empresa)+'</div>':'')+
       '<div class="detalles">&#128197; '+spanishDate(c.start)+'</div></div>'+
       badge+'</div>';
   });
@@ -674,21 +677,22 @@ function renderCitas(){
 // PRÓXIMAS HOY
 function renderProximas(){
   var ahora=new Date();var fH=new Date();fH.setHours(23,59,59);
-  var hoyC=todasLasCitas.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=ahora&&s<=fH;}).slice(0,6);
+  var hoyC=soloCitas().filter(function(ev){var s=new Date(ev.start.dateTime);return s>=ahora&&s<=fH;}).slice(0,6);
   document.getElementById('prox-count').textContent=hoyC.length;
   if(!hoyC.length){document.getElementById('prox-list').innerHTML='<div style="padding:12px 14px;color:var(--text-muted);font-size:.82rem">No quedan citas hoy</div>';return;}
-  document.getElementById('prox-list').innerHTML=hoyC.map(function(ev){var c=parseCita(ev);return'<div class="prox-item"><div class="prox-hora">'+horaStr(c.start)+'</div><div class="prox-nombre">'+(c.cliente||'—')+'</div><span class="badge '+(c.modalidad==='Virtual'?'badge-v':'badge-p')+'">'+(c.modalidad||'Presencial')+'</span></div>';}).join('');
+  document.getElementById('prox-list').innerHTML=hoyC.map(function(ev){var c=parseCita(ev);return'<div class="prox-item"><div class="prox-hora">'+horaStr(c.start)+'</div><div class="prox-nombre">'+esc(c.cliente||'—')+'</div><span class="badge '+(c.modalidad==='Virtual'?'badge-v':'badge-p')+'">'+esc(c.modalidad||'Presencial')+'</span></div>';}).join('');
 }
 
 // RESUMEN
 function renderResumen(){
   var hoy=new Date();hoy.setHours(0,0,0,0);var fH=new Date(hoy);fH.setHours(23,59,59);
   var fS=new Date(hoy);fS.setDate(hoy.getDate()+6);fS.setHours(23,59,59);
-  var hoyC=todasLasCitas.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=hoy&&s<=fH;}).length;
-  var semC=todasLasCitas.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=hoy&&s<=fS;}).length;
+  var citas=soloCitas();
+  var hoyC=citas.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=hoy&&s<=fH;}).length;
+  var semC=citas.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=hoy&&s<=fS;}).length;
   document.getElementById('resumen-list').innerHTML=
     '&#128197; <strong>'+hoyC+'</strong> cita(s) hoy &nbsp;|&nbsp; &#128336; <strong>'+semC+'</strong> esta semana<br>'+
-    '&#9989; <strong>'+todasLasCitas.length+'</strong> citas en el historial total.';
+    '&#9989; <strong>'+citas.length+'</strong> citas en el historial total.';
 }
 
 // MODAL CITA
@@ -697,11 +701,14 @@ function abrirModal(id){
   if(!citaActual)return;
   var c=parseCita(citaActual);
   var rows=[['&#128100; Cliente',c.cliente||'—'],['&#127970; Empresa',c.empresa||'—'],['&#128231; Email',c.email||'—'],['&#128222; Tel\u00e9fono',c.telefono||'—'],['&#128197; Fecha',spanishDate(c.start)],['&#128336; Hora',horaStr(c.start)+' \u2013 '+horaStr(c.end)],['&#9201; Duraci\u00f3n',durStr(c.start,c.end)],['&#128203; Modalidad',c.modalidad||'—'],['&#128221; Motivo',c.motivo||'—']];
-  document.getElementById('modal-body').innerHTML=rows.map(function(r){return'<div class="detail-row"><div class="detail-label">'+r[0]+'</div><div class="detail-val">'+r[1]+'</div></div>';}).join('');
+  document.getElementById('modal-body').innerHTML=rows.map(function(r){return'<div class="detail-row"><div class="detail-label">'+r[0]+'</div><div class="detail-val">'+esc(r[1])+'</div></div>';}).join('');
   // Resetear footer
   document.getElementById('modal-footer-normal').style.display='flex';
   document.getElementById('modal-footer-motivo').style.display='none';
   document.getElementById('inp-motivo-cancel').value='';
+  document.getElementById('modal-msg').style.display='none';
+  var bc=document.getElementById('btn-confirmar-cancel');bc.disabled=false;bc.innerHTML='&#10003; Confirmar cancelaci\u00f3n';
+  document.getElementById('btn-cancelar-cita').textContent=esBloqueo(citaActual)?'\uD83D\uDD13 Quitar bloqueo':'\u274C Cancelar cita';
   document.getElementById('modal-cita').classList.add('open');
 }
 function mostrarMotivo(){
@@ -718,70 +725,84 @@ document.getElementById('modal-cita').addEventListener('click',function(e){if(e.
 document.getElementById('empresa-overlay').addEventListener('click',function(e){if(e.target===this)cerrarModal('empresa-overlay');});
 
 // CANCELAR CITA — correos via Apps Script
+function eventoSigue(id){
+  var c=citaActual;var a=new Date(c.start.dateTime);a.setHours(0,0,0,0);var b=new Date(a);b.setDate(b.getDate()+1);
+  return ATC.cargarEventos(CFG.api_key,CFG.email,a,b).then(function(items){return items.some(function(e){return e.id===id;});});
+}
 async function cancelarCita(){
   if(!citaActual)return;
   var motivo=document.getElementById('inp-motivo-cancel').value.trim()||'Sin motivo especificado';
   var btn=document.getElementById('btn-confirmar-cancel');
+  var msgEl=document.getElementById('modal-msg');msgEl.style.display='none';
   btn.disabled=true;btn.innerHTML='Cancelando&#8230;';
-  var c=parseCita(citaActual);
-  try{
-    await fetch(CFG.apps_script,{method:'POST',mode:'no-cors',body:JSON.stringify({
-      action:'cancel_event',
-      calendar_id:CFG.email,
-      event_start:citaActual.start.dateTime,
-      event_end:citaActual.end.dateTime,
-      event_title:citaActual.summary,
-      owner_name:CFG.name,
-      owner_email:CFG.email,
-      client_name:c.cliente||'Cliente',
-      client_email:c.email||'',
-      cancel_reason:motivo
-    })});
-    todasLasCitas=todasLasCitas.filter(function(ev){return ev.id!==citaActual.id;});
-    cerrarModal('modal-cita');
-    calcularStats();renderCitas();renderProximas();renderResumen();renderCalendario();renderEstadisticas();
-    citaActual=null;
-  }catch(err){
-    btn.disabled=false;btn.innerHTML='&#10003; Confirmar cancelaci\u00f3n';
-    alert('Error: '+err.message);
+  var c=parseCita(citaActual);var id=citaActual.id;
+  var r=await ATC.enviarAScript(CFG.apps_script,{
+    action:'cancel_event',
+    calendar_id:CFG.email,
+    event_id:id,
+    event_start:citaActual.start.dateTime,
+    event_end:citaActual.end.dateTime,
+    event_title:citaActual.summary,
+    owner_name:CFG.name,
+    owner_email:CFG.email,
+    client_name:c.cliente||'Cliente',
+    client_email:c.email||'',
+    cancel_reason:motivo
+  });
+  if(r.ok===null){
+    // No se pudo leer la respuesta: verificar en el calendario
+    for(var i=0;i<4&&r.ok===null;i++){
+      await ATC.esperar(1500);
+      try{ if(!(await eventoSigue(id))) r.ok=true; }catch(e){}
+    }
   }
+  if(r.ok!==true){
+    btn.disabled=false;btn.innerHTML='&#10003; Confirmar cancelaci\u00f3n';
+    msgEl.textContent=r.ok===false?('\u26A0\uFE0F No se pudo cancelar: '+(r.error||'error desconocido')):'\u26A0\uFE0F No pudimos confirmar la cancelaci\u00f3n. Pulsa \u00abActualizar\u00bb en unos segundos para verificar.';
+    msgEl.style.display='block';
+    return;
+  }
+  todasLasCitas=todasLasCitas.filter(function(ev){return ev.id!==id;});
+  cerrarModal('modal-cita');
+  calcularStats();renderCitas();renderProximas();renderResumen();renderCalendario();renderEstadisticas();
+  if(document.getElementById('tab-seguimiento').classList.contains('active'))renderSeguimiento();
+  citaActual=null;
 }
 
 // BLOQUEAR DÍAS con jornada
+function blockMsg(cls,txt){var d=document.getElementById('block-result');d.className='block-result '+cls;d.style.display='block';d.textContent=txt;}
 async function bloquearDias(){
   var desde=document.getElementById('block-desde').value;
-  var hasta=document.getElementById('block-hasta').value;
-  var motivo=document.getElementById('block-motivo').value||'No disponible';
+  var hasta=document.getElementById('block-hasta').value||desde;
+  var motivo=document.getElementById('block-motivo').value.trim()||'No disponible';
   var jornada=document.getElementById('block-jornada').value;
-  var resDiv=document.getElementById('block-result');
-  if(!desde||!hasta){resDiv.className='block-result err';resDiv.style.display='block';resDiv.textContent='&#9888;&#65039; Selecciona fecha de inicio y fin.';return;}
-  resDiv.style.display='none';
+  if(!desde){blockMsg('err','\u26A0\uFE0F Selecciona la fecha de inicio.');return;}
+  if(hasta<desde){blockMsg('err','\u26A0\uFE0F La fecha final no puede ser anterior a la inicial.');return;}
+  var btn=document.querySelector('.btn-block');btn.disabled=true;btn.textContent='Bloqueando\u2026';
 
   // Horas según jornada
   var startHour=6, endHour=23, endMin=59;
   if(jornada==='manana'){startHour=6;endHour=12;endMin=0;}
   else if(jornada==='tarde'){startHour=12;endHour=23;endMin=59;}
+  var jornadaLabel = jornada==='manana'?'ma\u00f1ana':jornada==='tarde'?'tarde':'d\u00eda completo';
 
-  var jornadaLabel = jornada==='manana'?'mañana':jornada==='tarde'?'tarde':'día completo';
-
-  try{
-    await fetch(CFG.apps_script,{method:'POST',mode:'no-cors',body:JSON.stringify({
-      action:'block_date',
-      calendar_id:CFG.email,
-      start_date:desde,
-      end_date:hasta,
-      reason:motivo+' ('+jornadaLabel+')',
-      block_start_hour:startHour,
-      block_end_hour:endHour,
-      block_end_min:endMin
-    })});
-    resDiv.className='block-result ok';resDiv.style.display='block';
-    resDiv.textContent='\u2705 '+cap(jornadaLabel)+' bloqueada correctamente. Los cambios aparecer\u00e1n en el calendario en unos segundos.';
-    document.getElementById('block-desde').value='';
-    document.getElementById('block-hasta').value='';
-    document.getElementById('block-motivo').value='';
-    setTimeout(cargarCitas,3000);
-  }catch(err){resDiv.className='block-result err';resDiv.style.display='block';resDiv.textContent='Error: '+err.message;}
+  var r=await ATC.enviarAScript(CFG.apps_script,{
+    action:'block_date',
+    calendar_id:CFG.email,
+    start_date:desde,
+    end_date:hasta,
+    reason:motivo+' ('+jornadaLabel+')',
+    block_start_hour:startHour,
+    block_end_hour:endHour,
+    block_end_min:endMin
+  });
+  btn.disabled=false;btn.innerHTML='&#128683; Bloquear';
+  if(r.ok===false){blockMsg('err','\u26A0\uFE0F No se pudo bloquear: '+(r.error||'error desconocido'));return;}
+  blockMsg('ok','\u2705 '+ATC.cap(jornadaLabel)+' bloqueada'+(r.ok===null?' (solicitud enviada)':'')+'. Actualizando el calendario\u2026');
+  document.getElementById('block-desde').value='';
+  document.getElementById('block-hasta').value='';
+  document.getElementById('block-motivo').value='';
+  setTimeout(cargarCitas,2500);
 }
 
 // EMPRESA PANEL
@@ -789,7 +810,7 @@ function abrirEmpresa(nombre){
   empresaActual=nombre;
   document.getElementById('ep-nombre').textContent=nombre;
   var hoyM=new Date();var iM=new Date(hoyM.getFullYear(),hoyM.getMonth(),1);var fM=new Date(hoyM.getFullYear(),hoyM.getMonth()+1,0,23,59);
-  var citasEmp=todasLasCitas.filter(function(ev){return parseCita(ev).empresa===nombre;});
+  var citasEmp=soloCitas().filter(function(ev){var c=parseCita(ev);return (c.empresa||c.cliente)===nombre;});
   var citasMes=citasEmp.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=iM&&s<=fM;}).length;
   var ultima=citasEmp.length?spanishDateShort(new Date(citasEmp[citasEmp.length-1].start.dateTime)):'—';
   document.getElementById('ep-total').textContent=citasEmp.length;
@@ -802,7 +823,7 @@ function abrirEmpresa(nombre){
   document.getElementById('ep-notas').value=saved.notas||'';
   var hist=citasEmp.slice().reverse().slice(0,10);
   document.getElementById('ep-historial').innerHTML=hist.length
-    ?hist.map(function(ev){var c=parseCita(ev);return'<div class="historial-item"><div class="historial-fecha">'+spanishDate(c.start)+' &nbsp; '+horaStr(c.start)+'</div><div class="historial-motivo">'+(c.motivo||'Sin motivo registrado')+'</div></div>';}).join('')
+    ?hist.map(function(ev){var c=parseCita(ev);return'<div class="historial-item"><div class="historial-fecha">'+spanishDate(c.start)+' &nbsp; '+horaStr(c.start)+'</div><div class="historial-motivo">'+esc(c.motivo||'Sin motivo registrado')+'</div></div>';}).join('')
     :'<p style="color:var(--text-muted);font-size:.83rem;padding:10px 0">Sin historial</p>';
   document.getElementById('empresa-overlay').classList.add('open');
 }
@@ -840,7 +861,7 @@ function renderCalendario(){
       var cell=document.createElement('div');cell.className='gcal-cell'+(date.getTime()===today.getTime()?' today-cell':'');
       var festivo=esFestivoCO(dStr);
       var html='<div class="gcal-day-num'+(festivo?' festivo-num':'')+'">'+ day+'</div>';
-      if(festivo)html+='<div class="gcal-festivo" title="'+festivo+'">&#127988; '+festivo+'</div>';
+      if(festivo)html+='<div class="gcal-festivo" title="'+esc(festivo)+'">&#127988; '+esc(festivo)+'</div>';
       if(festivo)cell.classList.add('festivo-cell');
       var max=festivo?2:3;
       citasD.slice(0,max).forEach(function(ev){
@@ -852,7 +873,7 @@ function renderCalendario(){
         if(!isCita&&!isBlocked)cls='ev-otro';
         var nom=sum.startsWith('Cita:')?sum.replace('Cita:','').split('-')[0].trim().split(' ')[0]:sum.split(' ')[0];
         if(isBlocked)nom=sum.replace('BLOQUEADO - ','').replace('RESERVADO','Reservado');
-        html+='<div class="gcal-event '+cls+'" onclick="abrirModal(\''+ev.id+'\')" title="'+(c.cliente||ev.summary)+'">'+horaStr(c.start)+' '+nom+'</div>';
+        html+='<div class="gcal-event '+cls+'" onclick="abrirModal(\''+ev.id+'\')" title="'+esc(c.cliente||ev.summary)+'">'+horaStr(c.start)+' '+esc(nom)+'</div>';
       });
       if(citasD.length>max)html+='<div class="gcal-more" onclick="verDia(\''+dStr+'\')">'+(citasD.length-max)+' m\u00e1s&#8230;</div>';
       cell.innerHTML=html;grid.appendChild(cell);
@@ -867,6 +888,7 @@ function verDia(dStr){setTab('agenda',null);document.querySelectorAll('.tab-btn'
 
 // ESTADÍSTICAS
 function renderEstadisticas(){
+  var todasLasCitas=soloCitas();
   var hoy=new Date();hoy.setHours(0,0,0,0);var fS=new Date(hoy);fS.setDate(hoy.getDate()+6);fS.setHours(23,59,59);
   var semC=todasLasCitas.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=hoy&&s<=fS;}).length;
   document.getElementById('kpi-sem').textContent=semC;
@@ -897,7 +919,7 @@ function renderEstadisticas(){
   var pres=todasLasCitas.filter(function(ev){return(parseCita(ev).modalidad||'').toLowerCase().includes('presencial');}).length;
   var virt=todasLasCitas.filter(function(ev){return(parseCita(ev).modalidad||'').toLowerCase().includes('virtual');}).length;
   var tot=pres+virt||1;var pp=Math.round(pres/tot*100);
-  document.getElementById('st-modal').innerHTML='<div class="donut" style="background:conic-gradient('+CFG.primary+' 0% '+pp+'%,'+CFG.accent+' '+pp+'% 100%)"><div class="donut-inner">'+pp+'%</div></div><div class="donut-legend"><div class="donut-item"><div class="donut-dot" style="background:'+CFG.primary+'"></div><div class="donut-name">Presencial</div><div class="donut-count">'+pres+'</div><div class="donut-pct">('+pp+'%)</div></div><div class="donut-item"><div class="donut-dot" style="background:'+CFG.accent+'"></div><div class="donut-name">Virtual</div><div class="donut-count">'+virt+'</div><div class="donut-pct">'+(100-pp)+'%)</div></div></div>';
+  document.getElementById('st-modal').innerHTML='<div class="donut" style="background:conic-gradient('+CFG.primary+' 0% '+pp+'%,'+CFG.accent+' '+pp+'% 100%)"><div class="donut-inner">'+pp+'%</div></div><div class="donut-legend"><div class="donut-item"><div class="donut-dot" style="background:'+CFG.primary+'"></div><div class="donut-name">Presencial</div><div class="donut-count">'+pres+'</div><div class="donut-pct">('+pp+'%)</div></div><div class="donut-item"><div class="donut-dot" style="background:'+CFG.accent+'"></div><div class="donut-name">Virtual</div><div class="donut-count">'+virt+'</div><div class="donut-pct">('+(100-pp)+'%)</div></div></div>';
 
   var maxDv=Math.max.apply(null,dCnt)||1;
   document.getElementById('st-dias').innerHTML=['Dom','Lun','Mar','Mi\u00e9','Jue','Vie','S\u00e1b'].map(function(n,i){var p=Math.round(dCnt[i]/maxDv*100);return'<div class="bar-row"><div class="bar-label">'+n+'</div><div class="bar-track"><div class="bar-fill" style="width:'+p+'%;background:linear-gradient(90deg,'+CFG.primary+','+CFG.accent+')"></div></div><div class="bar-val">'+dCnt[i]+'</div></div>';}).join('');
@@ -905,7 +927,7 @@ function renderEstadisticas(){
   var empMap={};todasLasCitas.forEach(function(ev){var e=parseCita(ev).empresa;if(e)empMap[e]=(empMap[e]||0)+1;});
   var empArr=Object.entries(empMap).sort(function(a,b){return b[1]-a[1];}).slice(0,6);
   var maxE=empArr.length?empArr[0][1]:1;
-  document.getElementById('st-emp').innerHTML=empArr.length?empArr.map(function(e){var p=Math.round(e[1]/maxE*100);return'<div class="bar-row"><div class="bar-label" style="max-width:110px;overflow:hidden;text-overflow:ellipsis" title="'+e[0]+'">'+e[0]+'</div><div class="bar-track"><div class="bar-fill" style="width:'+p+'%;background:'+CFG.accent+'"></div></div><div class="bar-val">'+e[1]+'</div></div>';}).join(''):'<p style="color:var(--text-muted);font-size:.83rem">Sin datos</p>';
+  document.getElementById('st-emp').innerHTML=empArr.length?empArr.map(function(e){var p=Math.round(e[1]/maxE*100);return'<div class="bar-row"><div class="bar-label" style="max-width:110px;overflow:hidden;text-overflow:ellipsis" title="'+esc(e[0])+'">'+esc(e[0])+'</div><div class="bar-track"><div class="bar-fill" style="width:'+p+'%;background:'+CFG.accent+'"></div></div><div class="bar-val">'+e[1]+'</div></div>';}).join(''):'<p style="color:var(--text-muted);font-size:.83rem">Sin datos</p>';
 
   var ahora2=new Date();var meses=[];
   for(var i=5;i>=0;i--){var ini=new Date(ahora2.getFullYear(),ahora2.getMonth()-i,1);var fin=new Date(ahora2.getFullYear(),ahora2.getMonth()-i+1,0,23,59);var cnt=todasLasCitas.filter(function(ev){var s=new Date(ev.start.dateTime);return s>=ini&&s<=fin;}).length;meses.push({l:cap(MESES_ES[ini.getMonth()].slice(0,3)),c:cnt});}
@@ -927,7 +949,7 @@ function renderSeguimiento(){
   var buscar=(document.getElementById('seg-buscar').value||'').toLowerCase();
   var orden=document.getElementById('seg-orden').value;
   var empMap={};
-  todasLasCitas.forEach(function(ev){
+  soloCitas().forEach(function(ev){
     var s=new Date(ev.start.dateTime);
     if(s<iniAnio||s>hoy)return;
     var c=parseCita(ev);
@@ -956,7 +978,7 @@ function renderSeguimiento(){
     var pct=Math.round(e.visitas/maxV*100);
     var ultStr=e.ultima?spanishDateShort(e.ultima):'&#8212;';
     html+='<div class="seg-row" onclick="abrirEmpresa(window._segArr['+idx+'])">'
-      +'<div class="seg-empresa">&#127970; '+e.nombre+'</div>'
+      +'<div class="seg-empresa">&#127970; '+esc(e.nombre)+'</div>'
       +'<div class="seg-num'+(e.visitas>=5?' highlight':'')+'">'+ e.visitas+'</div>'
       +'<div><div class="seg-bar-wrap"><div class="seg-bar" style="width:'+pct+'%"></div></div></div>'
       +'<div class="seg-date">'+ultStr+'</div>'
