@@ -422,10 +422,11 @@
 </div><!-- /main-container -->
 <footer><strong>AgendaTuCita</strong> &middot; Sistema de agendamiento profesional</footer>
 
+<script src="js/comun.js"></script>
 <script>
-// ══ CÓDIGO DE ACTIVACIÓN — UN SOLO USO ═══════════════
-var ACTIVATION_CODE = 'Claudia1';
-var USED_KEY = 'ata_used_' + ACTIVATION_CODE;
+// ══ CÓDIGO DE ACTIVACIÓN ═══════════════
+// El código NO está en esta página: lo valida el Apps Script (propiedad ACTIVATION_KEY).
+var USED_KEY = 'ata_activado';
 
 // Si ya se activó en este navegador, entrar directo (antes quedaba bloqueado al recargar la página)
 function unlock(){
@@ -435,15 +436,22 @@ function unlock(){
 }
 if(localStorage.getItem(USED_KEY) === 'true') unlock();
 
-function checkCode() {
+async function checkCode() {
   var input = document.getElementById('lock-code').value.trim();
   var err   = document.getElementById('lock-error');
-  if (input === ACTIVATION_CODE) {
+  var btn   = document.querySelector('.lock-btn');
+  err.style.display = 'none';
+  if (!input) return;
+  btn.disabled = true; btn.textContent = 'Verificando\u2026';
+  var r = await ATC.enviarAScript(ATC.DEFAULTS.apps_script, { action: 'verify_activation', code: input });
+  btn.disabled = false; btn.innerHTML = '&#128274; Activar mi agenda';
+  if (r.ok === true) {
     localStorage.setItem(USED_KEY, 'true');
-    err.style.display = 'none';
     unlock();
   } else {
-    err.textContent = '\u274C C\u00f3digo incorrecto. Verifica el c\u00f3digo que recibiste.';
+    err.textContent = r.ok === null || /conexi/i.test(r.error || '')
+      ? '\u26a0\ufe0f No se pudo verificar el c\u00f3digo. Revisa tu conexi\u00f3n e intenta de nuevo.'
+      : '\u274C C\u00f3digo incorrecto. Verifica el c\u00f3digo que recibiste.';
     err.style.display = 'block';
     document.getElementById('lock-code').value = '';
     document.getElementById('lock-code').focus();
