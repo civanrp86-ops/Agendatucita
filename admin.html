@@ -478,10 +478,7 @@ footer strong{color:var(--primary)}
 </div>
 
 <script>
-// ════════════════════════════════════════════════════════
-// ▶  CLAVE DE ACCESO — cambiar por cliente antes de entregar
-const ACCESS_CODE = "Claudia1";
-// ════════════════════════════════════════════════════════
+// La clave del panel ya NO está en este código: se valida en el servidor (Apps Script).
 
 function getParams(){var p=new URLSearchParams(window.location.search);return{email:p.get('email')||'',name:p.get('name')||'Profesional',api_key:p.get('api_key')||ATC.DEFAULTS.api_key,apps_script:p.get('apps_script')||ATC.DEFAULTS.apps_script,city:p.get('city')||'Colombia',primary:ATC.colorValido(p.get('primary'),'#1B4F72'),accent:ATC.colorValido(p.get('accent'),'#1ABC9C'),gold:ATC.colorValido(p.get('gold'),'#C9A84C')};}
 var CFG=getParams();
@@ -500,36 +497,40 @@ function hexToRgb(hex){var n=parseInt(hex.replace('#',''),16);return[(n>>16)&255
 // Helper para abrir empresa desde data attribute
 function empClick(el){ abrirEmpresa(el.getAttribute('data-emp')); }
 
-// LOCK — compara contra ACCESS_CODE hardcodeado + sesión 7 días
-var SESSION_KEY = 'ata_session';
+// LOCK — la clave se valida en el servidor; la sesión dura 7 días en este navegador
+var SESSION_KEY = 'ata_admin_' + CFG.email;
 var SESSION_DAYS = 7;
+var ADMIN_KEY = '';
 
+function entrar(){
+  document.getElementById('lock-screen').style.display='none';
+  document.getElementById('admin-screen').style.display='block';
+  iniciarAdmin();
+}
 function checkSession(){
   try{
     var s=JSON.parse(localStorage.getItem(SESSION_KEY));
-    if(s && s.code===ACCESS_CODE && Date.now() < s.expires){
-      document.getElementById('lock-screen').style.display='none';
-      document.getElementById('admin-screen').style.display='block';
-      iniciarAdmin();
-      return true;
-    }
+    if(s && s.key && Date.now() < s.expires){ ADMIN_KEY=s.key; entrar(); return true; }
   }catch(e){}
   return false;
 }
 
-function verificarAcceso(){
+async function verificarAcceso(){
   var inp=document.getElementById('lock-code').value.trim();
   var err=document.getElementById('lock-error');
-  if(inp===ACCESS_CODE){
-    // Guardar sesión por 7 días
-    localStorage.setItem(SESSION_KEY,JSON.stringify({
-      code:ACCESS_CODE,
-      expires:Date.now()+(SESSION_DAYS*24*60*60*1000)
-    }));
-    document.getElementById('lock-screen').style.display='none';
-    document.getElementById('admin-screen').style.display='block';
-    iniciarAdmin();
+  var btn=document.querySelector('.lock-btn');
+  err.style.display='none';
+  if(!inp)return;
+  if(!CFG.email){err.textContent='❌ Este enlace no tiene el correo del calendario. Genera tu enlace en Activar.';err.style.display='block';return;}
+  btn.disabled=true;btn.textContent='Verificando…';
+  var r=await ATC.enviarAScript(CFG.apps_script,{action:'verify_admin',calendar_id:CFG.email,admin_key:inp});
+  btn.disabled=false;btn.innerHTML='&#128274; Acceder al panel';
+  if(r.ok===true){
+    ADMIN_KEY=inp;
+    localStorage.setItem(SESSION_KEY,JSON.stringify({key:inp,expires:Date.now()+(SESSION_DAYS*24*60*60*1000)}));
+    entrar();
   }else{
+    err.textContent=r.ok===false&&/incorrecta|autoriz/i.test(r.error||'')?'❌ Clave incorrecta. Intenta de nuevo.':'❌ No se pudo verificar la clave: '+(r.error||'sin respuesta del servidor');
     err.style.display='block';
     document.getElementById('lock-code').value='';
     document.getElementById('lock-code').focus();
@@ -538,10 +539,15 @@ function verificarAcceso(){
 
 function cerrarSesion(){
   localStorage.removeItem(SESSION_KEY);
+  ADMIN_KEY='';
   document.getElementById('admin-screen').style.display='none';
   document.getElementById('lock-screen').style.display='flex';
   document.getElementById('lock-code').value='';
   document.getElementById('lock-error').style.display='none';
+}
+function sesionVencida(r){
+  if(r.ok===false&&/autoriz/i.test(r.error||'')){cerrarSesion();var e=document.getElementById('lock-error');e.textContent='⚠️ Tu clave cambió. Ingrésala de nuevo.';e.style.display='block';return true;}
+  return false;
 }
 
 // Verificar sesión al cargar
@@ -766,6 +772,7 @@ async function cancelarCita(){
   var c=parseCita(citaActual);var id=citaActual.id;
   var r=await ATC.enviarAScript(CFG.apps_script,{
     action:'cancel_event',
+    admin_key:ADMIN_KEY,
     calendar_id:CFG.email,
     event_id:id,
     event_start:citaActual.start.dateTime,
@@ -784,6 +791,7 @@ async function cancelarCita(){
       try{ if(!(await eventoSigue(id))) r.ok=true; }catch(e){}
     }
   }
+  if(sesionVencida(r))return;
   if(r.ok!==true){
     btn.disabled=false;btn.innerHTML='&#10003; Confirmar cancelaci\u00f3n';
     msgEl.textContent=r.ok===false?('\u26A0\uFE0F No se pudo cancelar: '+(r.error||'error desconocido')):'\u26A0\uFE0F No pudimos confirmar la cancelaci\u00f3n. Pulsa \u00abActualizar\u00bb en unos segundos para verificar.';
@@ -816,6 +824,7 @@ async function bloquearDias(){
 
   var r=await ATC.enviarAScript(CFG.apps_script,{
     action:'block_date',
+    admin_key:ADMIN_KEY,
     calendar_id:CFG.email,
     start_date:desde,
     end_date:hasta,
@@ -825,6 +834,7 @@ async function bloquearDias(){
     block_end_min:endMin
   });
   btn.disabled=false;btn.innerHTML='&#128683; Bloquear';
+  if(sesionVencida(r))return;
   if(r.ok===false){blockMsg('err','\u26A0\uFE0F No se pudo bloquear: '+(r.error||'error desconocido'));return;}
   blockMsg('ok','\u2705 '+ATC.cap(jornadaLabel)+' bloqueada'+(r.ok===null?' (solicitud enviada)':'')+'. Actualizando el calendario\u2026');
   document.getElementById('block-desde').value='';

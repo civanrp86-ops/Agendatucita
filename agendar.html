@@ -745,7 +745,8 @@ document.getElementById('btn-confirm').onclick = async function () {
     client_phone:   form.tel,
     client_email:   form.email || '',
     client_empresa: form.empresa || '',
-    meeting_reason: motivoConDireccion(),
+    action:         'create_event',
+    meeting_reason: form.motivo || 'No especificado',
     meeting_type:   form.modalidad,
     client_address: form.direccion || '',
     client_gps:     form.gps || '',
@@ -805,7 +806,7 @@ function enviarCorreos(p) {
     to_email: p.client_email, email: p.client_email,
     client_name: p.client_name, client_phone: p.client_phone, client_email: p.client_email, client_empresa: p.client_empresa,
     meeting_date: ATC.fechaLarga(selDate), meeting_start: selHour, meeting_end: endOf(selHour, dur),
-    meeting_duration: s.title + ' - ' + durTxt(dur), meeting_reason: p.meeting_reason + (p.maps_link ? ' | Mapa: ' + p.maps_link : ''), meeting_type: p.meeting_type,
+    meeting_duration: s.title + ' - ' + durTxt(dur), meeting_reason: motivoConDireccion() + (p.maps_link ? ' | Mapa: ' + p.maps_link : ''), meeting_type: p.meeting_type,
     client_address: p.client_address, maps_link: p.maps_link,
     owner_name: p.owner_name, owner_email: p.owner_email, meet_link: 'No aplica'
   };
