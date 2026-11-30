@@ -562,7 +562,9 @@ function esFestivoCO(dateStr){ return ATC.esFestivo(dateStr); }
 var esc = ATC.esc;
 function esBloqueo(ev){var t=(ev.summary||'');return t.startsWith('BLOQUEADO')||t==='RESERVADO'||t.startsWith('DIA FESTIVO');}
 // Solo citas reales (sin bloqueos de agenda) para listas y estadísticas
-function soloCitas(){return todasLasCitas.filter(function(ev){return !esBloqueo(ev);});}
+// Solo cuentan como citas los eventos creados por AgendaTuCita (no TRITURADORA, INFORMES, etc.)
+function esCita(ev){var t=(ev.summary||'').trim(),d=ev.description||'';return /^(Cita|Cliente):/i.test(t)||/Modalidad:/i.test(d);}
+function soloCitas(){return todasLasCitas.filter(function(ev){return !esBloqueo(ev)&&esCita(ev);});}
 
 function toDateStr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):'';}
