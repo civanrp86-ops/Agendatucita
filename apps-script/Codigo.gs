@@ -14,6 +14,9 @@
  */
 
 var TZ = 'America/Bogota';
+// Clave temporal: SOLO se escribe en el editor de Apps Script (nunca en GitHub).
+// Se usa mientras no exista la propiedad ADMIN_KEY. Lo ideal es dejarla vacía y crear ADMIN_KEY.
+var CLAVE_ANTERIOR = '';
 
 function doPost(e) {
   try {
@@ -160,7 +163,9 @@ function claveValida(calendarId, clave) {
   var props = PropertiesService.getScriptProperties();
   var propia = props.getProperty('CLAVE_' + calendarId);
   var general = props.getProperty('ADMIN_KEY');
-  return String(clave) === String(propia || general || '\u0000sin-clave');
+  // Mientras no se configure ADMIN_KEY se acepta la clave anterior del sistema (cambiarla pronto)
+  var esperada = propia || general || CLAVE_ANTERIOR;
+  return !!esperada && String(clave) === String(esperada);
 }
 function fecha(s) {
   s = String(s || '');
