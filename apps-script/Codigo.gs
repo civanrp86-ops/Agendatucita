@@ -6,6 +6,7 @@
  *   verify_admin  → validar la clave del panel administrador
  *   cancel_event  → cancelar cita (requiere admin_key)
  *   block_date    → bloquear días (requiere admin_key)
+ *   verify_activation → validar el código de la página Activar (propiedad ACTIVATION_KEY)
  *
  * CLAVES DEL PANEL (no van en el código ni en GitHub):
  *   Configuración del proyecto (⚙️) → Propiedades de la secuencia de comandos:
@@ -22,6 +23,12 @@ var CLAVE_ANTERIOR = '';
 function doPost(e) {
   try {
     var p = JSON.parse(e.postData.contents);
+    // Código de activación de la página Activar (propiedad ACTIVATION_KEY; no va en el código público)
+    if (p.action === 'verify_activation') {
+      var codigo = PropertiesService.getScriptProperties().getProperty('ACTIVATION_KEY');
+      var valido = !!codigo && !!p.code && String(p.code).trim() === String(codigo);
+      return json({ success: valido, message: valido ? 'OK' : 'Código incorrecto' });
+    }
     var calendarId = String(p.calendar_id || '').trim();
     if (!calendarId) return json({ success: false, message: 'Falta el calendario del profesional.' });
     var action = p.action || 'create_event';
@@ -44,7 +51,7 @@ function doPost(e) {
 }
 
 function doGet() {
-  return json({ status: 'AgendaTuCita Backend v3.1 OK' });
+  return json({ status: 'AgendaTuCita Backend v3.2 OK' });
 }
 
 // ─────────────────────────────────────────────────────────
