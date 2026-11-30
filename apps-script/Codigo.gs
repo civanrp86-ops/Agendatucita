@@ -14,6 +14,7 @@
  */
 
 var TZ = 'America/Bogota';
+var POLITICA = 'Si no puedes asistir, cancela con mínimo 2 días (48 horas) de anticipación para liberar ese horario.';
 // Clave temporal: SOLO se escribe en el editor de Apps Script (nunca en GitHub).
 // Se usa mientras no exista la propiedad ADMIN_KEY. Lo ideal es dejarla vacía y crear ADMIN_KEY.
 var CLAVE_ANTERIOR = '';
@@ -26,7 +27,11 @@ function doPost(e) {
     var action = p.action || 'create_event';
 
     if (action === 'create_event') return crearCita(p, calendarId);
-    if (action === 'verify_admin') return json({ success: claveValida(calendarId, p.admin_key), message: claveValida(calendarId, p.admin_key) ? 'OK' : 'Clave incorrecta' });
+    if (action === 'verify_admin') {
+      var ok = claveValida(calendarId, p.admin_key);
+      if (ok) registrarCalendario(calendarId);
+      return json({ success: ok, message: ok ? 'OK' : 'Clave incorrecta' });
+    }
 
     if (action === 'cancel_event' || action === 'block_date') {
       if (!claveValida(calendarId, p.admin_key)) return json({ success: false, message: 'No autorizado: clave del panel incorrecta.' });
@@ -39,7 +44,7 @@ function doPost(e) {
 }
 
 function doGet() {
-  return json({ status: 'AgendaTuCita Backend v3 OK' });
+  return json({ status: 'AgendaTuCita Backend v3.1 OK' });
 }
 
 // ─────────────────────────────────────────────────────────
@@ -75,9 +80,11 @@ function crearCita(p, calendarId) {
     p.service_name ? 'Servicio: ' + limpiar(p.service_name, 40) : '',
     'Motivo: ' + (limpiar(p.meeting_reason, 500) || 'No especificado'),
     'Modalidad: ' + tipo,
+    'Profesional: ' + (limpiar(p.owner_name, 80) || 'Profesional'),
     direccion ? 'Dirección: ' + direccion : '',
     gps ? 'GPS: ' + gps : '',
     mapa ? 'Mapa: ' + mapa : '',
+    'Política de cancelación: ' + POLITICA,
     'RecordatorioEnviado: no'
   ].filter(Boolean).join('\n');
 
@@ -86,6 +93,7 @@ function crearCita(p, calendarId) {
 
   var ev = cal.createEvent('Cita: ' + clientName + (empresa ? ' - ' + empresa : ''), startTime, endTime, opciones);
   try { ev.addEmailReminder(48 * 60); ev.addEmailReminder(60); } catch (x) {}
+  registrarCalendario(calendarId);
 
   return json({ success: true, event_id: ev.getId(), message: '¡Cita agendada!' });
 }
@@ -155,6 +163,72 @@ function bloquearDias(p, calendarId) {
     cur = new Date(cur.getTime() + 24 * 3600 * 1000);
   }
   return json({ success: true, message: n + ' día(s) bloqueado(s)' });
+}
+
+// ── RECORDATORIO 2 DÍAS ANTES (cliente + profesional) ─────
+// Lo ejecuta un activador cada hora. Envía el recordatorio a las citas que empiezan
+// dentro de las próximas 24–48 horas y que todavía tienen "RecordatorioEnviado: no".
+function enviarRecordatorios() {
+  var cals = JSON.parse(PropertiesService.getScriptProperties().getProperty('CALENDARIOS') || '[]');
+  var desde = new Date(Date.now() + 24 * 3600 * 1000), hasta = new Date(Date.now() + 48 * 3600 * 1000);
+  cals.forEach(function (calId) {
+    var cal = CalendarApp.getCalendarById(calId);
+    if (!cal) return;
+    cal.getEvents(desde, hasta).forEach(function (ev) {
+      var d = ev.getDescription() || '';
+      if (d.indexOf('RecordatorioEnviado: no') < 0) return;
+      if (ev.getStartTime() < desde) return;           // ya había empezado el rango
+      var get = function (k) { var m = d.match(new RegExp(k + ':\\s*(.+)')); return m ? m[1].trim() : ''; };
+      var cliente = get('Cliente') || 'Cliente', prof = get('Profesional') || 'tu profesional';
+      var correos = get('Email').split(/[;,]/).map(function (x) { return x.trim(); }).filter(function (x) { return x.indexOf('@') > 0; });
+      var fechaStr = Utilities.formatDate(ev.getStartTime(), TZ, "EEEE d 'de' MMMM 'de' yyyy");
+      var hI = Utilities.formatDate(ev.getStartTime(), TZ, 'h:mm a'), hF = Utilities.formatDate(ev.getEndTime(), TZ, 'h:mm a');
+      var lugar = get('Modalidad') === 'Virtual' ? 'Virtual' : (get('Dirección') || get('GPS') || 'Por confirmar');
+      var mapa = get('Mapa');
+      var detalle = [
+        'Fecha: ' + fechaStr,
+        'Hora: ' + hI + ' – ' + hF,
+        'Modalidad: ' + (get('Modalidad') || 'Presencial'),
+        'Lugar: ' + lugar,
+        mapa ? 'Mapa: ' + mapa : ''
+      ].filter(Boolean).join('\n');
+      var pie = '\n\nAgendaTuCita · Sistema de agendamiento profesional';
+      if (correos.length) {
+        try {
+          MailApp.sendEmail({
+            to: correos.join(','),
+            subject: '⏰ Recordatorio: tu cita es en 2 días — ' + fechaStr,
+            body: 'Hola ' + cliente + ',\n\nTe recordamos tu cita con ' + prof + ':\n\n' + detalle + '\n\n' + POLITICA + pie
+          });
+        } catch (x) { Logger.log('Recordatorio cliente: ' + x); }
+      }
+      try {
+        MailApp.sendEmail({
+          to: calId,
+          subject: '⏰ Recordatorio: cita con ' + cliente + ' en 2 días — ' + fechaStr,
+          body: 'Hola ' + prof + ',\n\nTienes esta cita en 2 días:\n\n' +
+                ['Cliente: ' + cliente, get('Empresa') ? 'Empresa: ' + get('Empresa') : '', 'Teléfono: ' + get('Teléfono')].filter(Boolean).join('\n') +
+                '\n' + detalle + '\nMotivo: ' + get('Motivo') + pie
+        });
+      } catch (x) { Logger.log('Recordatorio profesional: ' + x); }
+      ev.setDescription(d.replace('RecordatorioEnviado: no', 'RecordatorioEnviado: sí'));
+    });
+  });
+}
+
+// Ejecutar UNA VEZ desde el editor (botón ▶ Ejecutar) para activar el recordatorio automático.
+function instalarRecordatorios() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'enviarRecordatorios') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('enviarRecordatorios').timeBased().everyHours(1).create();
+  enviarRecordatorios();
+}
+
+function registrarCalendario(calId) {
+  var props = PropertiesService.getScriptProperties();
+  var lista = JSON.parse(props.getProperty('CALENDARIOS') || '[]');
+  if (lista.indexOf(calId) < 0) { lista.push(calId); props.setProperty('CALENDARIOS', JSON.stringify(lista)); }
 }
 
 // ── utilidades ──────────────────────────────────────────

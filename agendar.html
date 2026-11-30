@@ -158,6 +158,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .spinner.dark{border-color:rgba(var(--primary-rgb),.15);border-top-color:var(--primary)}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+.policy{margin-top:14px;padding:12px 14px;border-radius:10px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E;font-size:.85rem;line-height:1.5}
 .alert{padding:12px 14px;border-radius:10px;font-size:.86rem;margin-top:12px;line-height:1.45}
 .alert-error{background:#FEF2F2;color:#991B1B;border:1px solid #FECACA}
 .alert-warn{background:#FFFBEB;color:#92400E;border:1px solid #FDE68A}
@@ -293,6 +294,7 @@ footer strong{color:var(--text-2)}
       <h2>Confirma tu cita</h2>
       <p class="sub">Revisa que todo esté correcto antes de confirmar.</p>
       <div class="summary" id="full-summary"></div>
+      <div class="policy">&#9888;&#65039; <strong>Antes de confirmar:</strong> si luego no puedes asistir, cancela con mínimo <strong>2 días (48 horas) de anticipación</strong> para que ese día y hora queden libres para otra persona.</div>
       <div id="confirm-msg" aria-live="polite"></div>
       <div class="actions">
         <button class="btn btn-ghost" id="btn-back3">&#8592; Editar</button>
@@ -310,10 +312,7 @@ footer strong{color:var(--text-2)}
         <p id="ok-text">Tu cita quedó registrada.</p>
       </div>
       <div class="summary" id="ok-summary"></div>
-      <div class="actions">
-        <a class="btn btn-accent" id="btn-gcal" target="_blank" rel="noopener">&#128197; Añadir a Google Calendar</a>
-        <button class="btn btn-ghost" id="btn-ics">&#11015;&#65039; Descargar (.ics)</button>
-      </div>
+      <div class="policy">&#9888;&#65039; <strong>Política de cancelación:</strong> si no puedes asistir, cancela con mínimo <strong>2 días (48 horas) de anticipación</strong> para liberar ese horario a otra persona.</div>
       <div class="actions"><button class="btn btn-primary" id="btn-again">Agendar otra cita</button></div>
     </div>
   </section>
@@ -757,7 +756,8 @@ document.getElementById('btn-confirm').onclick = async function () {
     owner_email:    cfg.email,
     owner_name:     cfg.name,
     calendar_id:    cfg.email,
-    consent:        true
+    consent:        true,
+    cancel_policy:  'Cancelar con mínimo 48 horas de anticipación'
   };
   var r = await ATC.enviarAScript(cfg.apps_script, payload);
 
@@ -808,6 +808,7 @@ function enviarCorreos(p) {
     meeting_date: ATC.fechaLarga(selDate), meeting_start: selHour, meeting_end: endOf(selHour, dur),
     meeting_duration: s.title + ' - ' + durTxt(dur), meeting_reason: motivoConDireccion() + (p.maps_link ? ' | Mapa: ' + p.maps_link : ''), meeting_type: p.meeting_type,
     client_address: p.client_address, maps_link: p.maps_link,
+    cancel_policy: 'Si no puedes asistir, cancela con mínimo 2 días (48 horas) de anticipación.',
     owner_name: p.owner_name, owner_email: p.owner_email, meet_link: 'No aplica'
   };
   if (p.client_email) emailjs.send(EMAILJS.service, EMAILJS.tplCliente, params).catch(function (e) { console.warn('Correo cliente:', e); });
@@ -818,29 +819,10 @@ function enviarCorreos(p) {
 function lugar() { return form.modalidad === 'Virtual' ? 'Virtual' : (form.direccion || (form.gps ? form.gps : cityFull)); }
 function icsDate(d) { return d.getUTCFullYear() + ATC.pad(d.getUTCMonth() + 1) + ATC.pad(d.getUTCDate()) + 'T' + ATC.pad(d.getUTCHours()) + ATC.pad(d.getUTCMinutes()) + '00Z'; }
 function mostrarExito() {
-  var b = slotBounds(), s = svcOf(dur);
-  var title = s.title + ' con ' + cfg.name;
-  var details = 'Cita agendada con AgendaTuCita.\nModalidad: ' + form.modalidad + (form.motivo ? '\nMotivo: ' + form.motivo : '');
   document.getElementById('ok-text').textContent = form.email
-    ? 'Te enviamos la confirmación a ' + form.email + '. Revisa también la carpeta de spam.'
+    ? 'La cita ya quedó en tu Google Calendar: te enviamos la invitación y la confirmación a ' + form.email + ' (revisa también spam). Te recordaremos 2 días antes.'
     : 'Tu cita quedó registrada en la agenda de ' + cfg.name + '.';
   document.getElementById('ok-summary').innerHTML = summaryHtml(false);
-  document.getElementById('btn-gcal').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
-    '&text=' + encodeURIComponent(title) + '&dates=' + icsDate(b.s) + '/' + icsDate(b.e) +
-    '&details=' + encodeURIComponent(details) + '&location=' + encodeURIComponent(lugar());
-  document.getElementById('btn-ics').onclick = function () {
-    var e = function (t) { return t.replace(/[\\,;]/g, '\\$&').replace(/\n/g, '\\n'); };
-    var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AgendaTuCita//ES', 'BEGIN:VEVENT',
-      'UID:' + Date.now() + '@agendatucita', 'DTSTAMP:' + icsDate(new Date()),
-      'DTSTART:' + icsDate(b.s), 'DTEND:' + icsDate(b.e), 'SUMMARY:' + e(title), 'DESCRIPTION:' + e(details),
-      'LOCATION:' + e(lugar()),
-      'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'END:VALARM',
-      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-    a.download = 'cita-' + ATC.toDateStr(selDate) + '.ics';
-    document.body.appendChild(a); a.click(); a.remove();
-  };
   [1, 2, 3].forEach(function (n) { document.getElementById('panel-' + n).hidden = true; });
   document.getElementById('steps').hidden = true;
   document.getElementById('panel-ok').hidden = false;
